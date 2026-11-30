@@ -136,6 +136,16 @@ function LiveBusDetailPage() {
   const [status, setStatus] = useState('loading')
   const [error, setError] = useState('')
 
+  // Switching departure → another vehicle: drop old route/map before the new ETA lands.
+  useEffect(() => {
+    setDetail(null)
+    setBusLive(null)
+    setDepartureId('')
+    setError('')
+    setStatus(query.vehicleId ? 'loading' : 'error')
+    setView('map')
+  }, [query.vehicleId])
+
   useEffect(() => {
     if (!query.vehicleId) {
       setStatus('error')
@@ -308,6 +318,8 @@ function LiveBusDetailPage() {
 
       {view === 'map' && detail ? (
         <RouteLineMap
+          key={query.vehicleId}
+          fitKey={query.vehicleId}
           points={line}
           stops={mapStops}
           routeStart={mapRouteStart}

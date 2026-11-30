@@ -52,13 +52,15 @@ function asLatLngs(points) {
     .filter((point) => Number.isFinite(point.lat) && Number.isFinite(point.lng))
 }
 
-function routeKey(points, routeStart, routeEnd) {
+function routeKey(points, routeStart, routeEnd, fitKey = '') {
   const stops = asLatLngs(points)
     .map((point) => `${point.lat.toFixed(5)},${point.lng.toFixed(5)}`)
     .join('|')
   const start = routeStart ? `${routeStart.lat},${routeStart.lng}` : ''
   const end = routeEnd ? `${routeEnd.lat},${routeEnd.lng}` : ''
-  return `${stops}::${start}::${end}`
+  // fitKey (e.g. vehicle id) forces rebuild + zoom reset when the bus changes
+  // even if stop geometry is the same corridor.
+  return `${fitKey}::${stops}::${start}::${end}`
 }
 
 function easeInOut(t) {
@@ -75,7 +77,15 @@ const MOVE_MS = 900
  * 4. last stop (max stop_sequence) highlighted
  * 5. bus at last is_crossed stop (animated on poll)
  */
-export function RouteLineMap({ points = [], stops = [], routeStart, routeEnd, bus, busLabel }) {
+export function RouteLineMap({
+  points = [],
+  stops = [],
+  routeStart,
+  routeEnd,
+  bus,
+  busLabel,
+  fitKey = '',
+}) {
   const hostRef = useRef(null)
   const mapRef = useRef(null)
   const leafletRef = useRef(null)
@@ -129,7 +139,7 @@ export function RouteLineMap({ points = [], stops = [], routeStart, routeEnd, bu
     if (!host) return undefined
 
     let cancelled = false
-    const key = routeKey(points, routeStart, routeEnd)
+    const key = routeKey(points, routeStart, routeEnd, fitKey)
 
     async function build() {
       const L = await loadLeaflet()
@@ -148,7 +158,7 @@ export function RouteLineMap({ points = [], stops = [], routeStart, routeEnd, bu
         L.tileLayer(OSM_TILE_URL, { attribution: OSM_ATTRIBUTION, maxZoom: 19 }).addTo(mapRef.current)
       }
 
-      if (builtKeyRef.current === key && pathRef.current.length) {
+      if (builtKeyRef.current === key && pathRef.current.length && fittedRef.current) {
         setReady(true)
         return
       }
@@ -246,9 +256,19 @@ export function RouteLineMap({ points = [], stops = [], routeStart, routeEnd, bu
 
       const fitPads = { paddingTopLeft: [28, 64], paddingBottomRight: [28, 36] }
       const fitMap = () => {
-        if (!mapRef.current) return
-        if (lineLayerRef.current) {
-          mapRef.current.fitBounds(lineLayerRef.current.getBounds(), fitPads)
+        if (!mapRef.current || !leafletRef.current) return
+        const L = leafletRef.current
+        const bounds = lineLayerRef.current?.getBounds?.()
+        if (bounds?.isValid?.()) {
+          mapRef.current.fitBounds(bounds, fitPads)
+          return
+        }
+        const waypoints = asLatLngs(points)
+        if (waypoints.length) {
+          mapRef.current.fitBounds(
+            L.latLngBounds(waypoints.map((point) => [point.lat, point.lng])),
+            fitPads,
+          )
         }
       }
       fitMap()
@@ -258,6 +278,12 @@ export function RouteLineMap({ points = [], stops = [], routeStart, routeEnd, bu
         fitMap()
         fittedRef.current = true
       })
+      // Late layout (sheet/header) can leave the first fit short — refit once more.
+      window.setTimeout(() => {
+        if (cancelled || !mapRef.current) return
+        mapRef.current.invalidateSize()
+        fitMap()
+      }, 120)
     }
 
     build().catch(() => {})
@@ -265,7 +291,7 @@ export function RouteLineMap({ points = [], stops = [], routeStart, routeEnd, bu
     return () => {
       cancelled = true
     }
-  }, [points, stops, routeStart, routeEnd])
+  }, [points, stops, routeStart, routeEnd, fitKey])
 
   // Animate bus marker on poll updates without remounting the route.
   useEffect(() => {
