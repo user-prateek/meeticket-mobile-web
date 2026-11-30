@@ -12,50 +12,66 @@ import './RoutesPage.css'
 
 function ListIcon() {
   return (
-    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-      <path d="M3 4.5h12M3 9h12M3 13.5h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    <svg width="18" height="10" viewBox="0 0 18 10" fill="none" aria-hidden="true">
+      <path
+        d="M4 2.00032V0.000322581H18V2.00032H4ZM4 6.00032V4.00032H18V6.00032H4ZM4 10.0003V8.00032H18V10.0003H4ZM1 2.00032C0.72 2.00032 0.483333 1.90366 0.29 1.71032C0.0966666 1.51699 0 1.28032 0 1.00032C0 0.713656 0.0966666 0.476989 0.29 0.290323C0.483333 0.103656 0.72 0.00698925 1 0.000322581C1.28 -0.00634409 1.51667 0.0903225 1.71 0.290323C1.90333 0.490323 2 0.726989 2 1.00032C2 1.28032 1.90333 1.51699 1.71 1.71032C1.51667 1.90366 1.28 2.00032 1 2.00032ZM1 6.00032C0.72 6.00032 0.483333 5.90366 0.29 5.71032C0.0966666 5.52366 0 5.28699 0 5.00032C0 4.71366 0.0966666 4.47699 0.29 4.29032C0.483333 4.10366 0.72 4.00699 1 4.00032C1.28 3.99366 1.51667 4.09032 1.71 4.29032C1.90333 4.49032 2 4.72699 2 5.00032C2 5.27366 1.90333 5.51032 1.71 5.71032C1.51667 5.91032 1.28 6.00699 1 6.00032ZM1 10.0003C0.72 10.0003 0.483333 9.90366 0.29 9.71032C0.0966666 9.52365 0 9.28699 0 9.00032C0 8.71366 0.0966666 8.47699 0.29 8.29032C0.483333 8.10366 0.72 8.00699 1 8.00032C1.28 7.99366 1.51667 8.09032 1.71 8.29032C1.90333 8.49032 2 8.72699 2 9.00032C2 9.27366 1.90333 9.51032 1.71 9.71032C1.51667 9.91032 1.28 10.007 1 10.0003Z"
+        fill="currentColor"
+      />
     </svg>
   )
 }
 
 function MapIcon() {
   return (
-    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+    <svg width="17" height="17" viewBox="0 0 17 17" fill="none" aria-hidden="true">
       <path
-        d="M6.2 3.2 2.5 4.6v10.2l3.7-1.4 4.6 1.4 3.7-1.4V3.2l-3.7 1.4-4.6-1.4Z"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinejoin="round"
+        d="M11.0002 16.5L5.50021 14.575L1.23771 16.225C0.932153 16.3472 0.647986 16.3136 0.385208 16.1242C0.122431 15.9347 -0.00590278 15.6781 0.000208333 15.3542V2.52083C0.000208333 2.32528 0.0582639 2.15111 0.174375 1.99833C0.290486 1.84556 0.446319 1.72944 0.641875 1.65L5.50021 0L11.0002 1.925L15.2627 0.275C15.5683 0.152778 15.8524 0.186389 16.1152 0.375833C16.378 0.565278 16.5063 0.821944 16.5002 1.14583V13.9792C16.5002 14.1747 16.4422 14.3489 16.326 14.5017C16.2099 14.6544 16.0541 14.7706 15.8585 14.85L11.0002 16.5ZM10.0835 14.2542V3.52917L6.41687 2.24583V12.9708L10.0835 14.2542Z"
+        fill="currentColor"
       />
-      <path d="M6.2 3.2v10.2M10.8 4.6v10.2" stroke="currentColor" strokeWidth="1.4" />
     </svg>
   )
 }
 
+function isEtaLabel(label) {
+  return /\bMin\b/i.test(String(label || ''))
+}
+
 function RouteCard({ card, onView }) {
+  const departAsideClass = isEtaLabel(card.departLabel) ? 'is-eta' : 'is-time'
+  const boardName = card.fromStop || card.from
+  const alightName = card.toStop || card.to
+  const routeLine =
+    card.origin && card.destination
+      ? `${card.origin} → ${card.destination}`
+      : card.corridor || ''
   return (
     <article className="br-card">
-      <div className="br-card__top">
-        <span className="br-badge">{card.code}</span>
-        <div className="br-stops">
-          <div className="br-stop">
-            <span className="br-mark is-from" aria-hidden="true" />
-            <span className="br-stop__name">{card.from}</span>
-            {card.departLabel ? <span className="br-stop__aside is-time">{card.departLabel}</span> : null}
-          </div>
-          <div className="br-stop">
-            <span className="br-mark is-to" aria-hidden="true" />
-            <span className="br-stop__name">{card.to}</span>
-            {card.fareInr != null ? <span className="br-stop__aside is-fare">₹{card.fareInr}</span> : null}
-          </div>
+      <span className="br-badge">{card.code}</span>
+      <div className="br-stops">
+        <div className="br-stop">
+          <span className="br-mark is-from" aria-hidden="true" />
+          <span className="br-stop__name is-board">{boardName}</span>
+          {card.departLabel ? (
+            <span className={`br-stop__aside ${departAsideClass}`}>{card.departLabel}</span>
+          ) : (
+            <span className="br-stop__aside" aria-hidden="true" />
+          )}
+        </div>
+        <div className="br-stop">
+          <span className="br-mark is-to" aria-hidden="true" />
+          <span className="br-stop__name is-alight">{alightName}</span>
+          {card.fareInr != null ? (
+            <span className="br-stop__aside is-fare">₹{card.fareInr}</span>
+          ) : (
+            <span className="br-stop__aside" aria-hidden="true" />
+          )}
         </div>
       </div>
-      {card.corridor ? <p className="br-corridor">{card.corridor}</p> : null}
+      {routeLine ? <p className="br-corridor">{routeLine}</p> : null}
+      <div className="br-divider" role="presentation" />
       <div className="br-card__foot">
         <div className="br-pills">
           {card.category ? <span className="br-pill">{card.category}</span> : null}
-          {card.distanceLabel ? <span className="br-pill">{card.distanceLabel}</span> : null}
-          {card.vehicleId ? <span className="br-pill">{card.vehicleId}</span> : null}
           {card.scheduled ? <span className="br-pill is-scheduled">Scheduled</span> : null}
         </div>
         <button

@@ -4,51 +4,71 @@
   flex: 1;
   min-height: 0;
   background: #f4f6f8;
+  font-family: 'Inter', var(--sans);
 }
 
+/* —— Header —— */
 .tk-header {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-shrink: 0;
-  padding: calc(12px + env(safe-area-inset-top)) 12px 14px;
-  background: var(--mt-navy);
+  min-height: 56px;
+  padding: calc(10px + env(safe-area-inset-top)) 14px 12px;
+  background: var(--mt-navy, #060496);
   color: #fff;
 }
 
 .tk-back {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
   width: 36px;
   height: 36px;
+  margin: 0;
+  padding: 0;
   border: 0;
   background: transparent;
   color: #fff;
-  font-size: 28px;
-  line-height: 1;
 }
 
 .tk-header h1 {
   flex: 1;
+  min-width: 0;
   margin: 0;
-  font-size: 20px;
-  font-weight: 800;
+  color: #fff;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 28px;
+  letter-spacing: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tk-lang {
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid rgba(255, 255, 255, 0.7);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  height: 34px;
+  padding: 0 12px;
+  border: 1.5px solid rgba(255, 255, 255, 0.95);
   border-radius: 999px;
   background: transparent;
   color: #fff;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  letter-spacing: 0;
+  white-space: nowrap;
 }
 
 .tk-scroll {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 12px;
+  padding: 14px 12px 20px;
 }
 
 .tk-status {
@@ -57,231 +77,370 @@
   font-weight: 600;
 }
 
+/* —— Primary ticket card —— */
 .tk-card {
   margin-bottom: 12px;
-  padding: 14px;
+  padding: 0 0 14px;
+  overflow: hidden;
   border-radius: 16px;
   background: #fff;
-  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
+  box-shadow: 0 2px 8px rgba(16, 24, 40, 0.06);
 }
 
 .tk-meta {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin: -14px -14px 0;
   padding: 12px 14px;
-  border-radius: 16px 16px 0 0;
-  background: #ecf2ff;
-  color: #334155;
-  font-size: 13px;
-  font-weight: 700;
+  border-bottom: 1px solid #d7e4f7;
+  background: #e8f0ff;
+  color: #1a1a1a;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: 0;
 }
 
 .tk-meta span {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
+  min-width: 0;
 }
 
+.tk-meta svg {
+  flex-shrink: 0;
+  color: #64748b;
+}
+
+/* Validity + seal */
 .tk-valid {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  margin-top: 14px;
+  gap: 12px;
+  padding: 14px 16px 12px;
 }
 
-.tk-valid p,
-.tk-note {
-  margin: 0;
+.tk-valid__copy {
+  min-width: 0;
+  flex: 1;
 }
 
-.tk-valid p {
-  color: #64748b;
-  font-size: 13px;
+.tk-valid__copy > p {
+  margin: 0 0 6px;
+  color: #444444;
+  font-size: 14px;
   font-weight: 600;
+  line-height: 24px;
+  letter-spacing: 0.02em;
 }
 
-.tk-valid strong {
-  display: block;
+.tk-clock {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.tk-clock__unit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 36px;
+}
+
+.tk-clock__unit b {
+  color: #079454;
+  font-size: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  line-height: 24px;
+}
+
+.tk-clock__colon {
+  color: #079454;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 24px;
+  padding-top: 0;
+}
+
+.tk-clock__unit small {
   margin-top: 2px;
-  color: #16a34a;
-  font-size: 28px;
-  letter-spacing: 0.04em;
+  color: #202020;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  line-height: 16px;
+  text-transform: uppercase;
 }
 
-.tk-valid small {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  max-width: 180px;
-  color: #16a34a;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-}
-
-.tk-valid img {
-  width: 72px;
-  height: 72px;
+.tk-seal {
+  flex-shrink: 0;
+  width: 88px;
+  height: 88px;
   object-fit: contain;
 }
 
+.tk-divider {
+  display: block;
+  margin: 0 16px;
+  border: 0;
+  border-top: 1px solid #e6ebf2;
+}
+
+/* QR */
 .tk-qr {
   display: grid;
   place-items: center;
-  margin: 16px auto;
-  width: 220px;
-  height: 220px;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
+  width: 236px;
+  height: 236px;
+  margin: 16px auto 14px;
+  padding: 8px;
+  box-sizing: border-box;
+  border: 1.5px solid #060496;
+  border-radius: 12px;
   background: #fff;
+  box-shadow: 0 2px 6px rgba(6, 4, 150, 0.08);
 }
 
+.tk-qr svg,
+.tk-qr img,
+.tk-qr__display {
+  display: block;
+  width: 220px !important;
+  height: 220px !important;
+  max-width: 100%;
+}
+
+/* Status + refresh */
 .tk-actions {
   display: flex;
   justify-content: center;
-  gap: 10px;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px;
 }
 
 .tk-valid-pill,
 .tk-actions button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 14px;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
   border-radius: 999px;
-  font-weight: 800;
+  background: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: 0;
 }
 
 .tk-valid-pill {
-  background: #dcfce7;
-  color: #15803d;
+  border: 1.5px solid #1a9d43;
+  color: #1a9d43;
 }
 
 .tk-valid-pill.is-expired {
-  background: #fee2e2;
+  border-color: #dc2626;
   color: #b91c1c;
 }
 
 .tk-valid-pill i {
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   border-radius: 999px;
   background: #16a34a;
   color: #fff;
   font-style: normal;
   font-size: 12px;
+  line-height: 1;
 }
 
 .tk-valid-pill.is-expired i {
   background: #dc2626;
 }
 
+.tk-valid-pill i svg {
+  display: block;
+  color: #fff;
+}
+
+.tk-actions button {
+  border: 1.5px solid #060496;
+  color: #060496;
+  letter-spacing: 0.01em;
+}
+
 .tk-actions button:disabled {
   opacity: 0.45;
 }
 
-.tk-actions button {
-  border: 1px solid #e2e8f0;
-  background: #fff;
-  color: #334155;
+.tk-actions button svg {
+  flex-shrink: 0;
+  color: currentColor;
 }
 
+/* Instruction */
 .tk-note {
   display: flex;
-  gap: 8px;
   align-items: flex-start;
-  margin: 14px -14px -14px;
+  gap: 10px;
+  margin: 14px 14px 0;
   padding: 12px 14px;
-  border-radius: 0 0 16px 16px;
-  background: #ecf2ff;
-  color: #475569;
-  font-size: 13px;
+  border-radius: 12px;
+  background: #e8f0ff;
+  color: #666666;
+  font-size: 12px;
   font-weight: 600;
+  line-height: 16px;
+  letter-spacing: 0.01em;
+}
+
+.tk-note span {
+  flex: 1;
+  min-width: 0;
 }
 
 .tk-note i {
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 22px;
+  margin-top: 0;
   border-radius: 999px;
-  background: #dbeafe;
-  color: #1d4ed8;
+  background: #407afe;
+  color: #fff;
   font-style: normal;
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* —— Journey details card —— */
+.tk-ride {
+  padding: 14px 14px 8px;
 }
 
 .tk-ride__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+  /* Cancel card right padding so the bus sits on the card edge */
+  margin: 0 -14px 0;
+  padding: 0 0 12px 14px;
+  border-bottom: 1px solid #e6ebf2;
 }
 
 .tk-ride__title {
   display: inline-flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 6px;
-  font-size: 16px;
-  letter-spacing: 0.02em;
+  gap: 8px;
+  min-width: 0;
 }
 
 .tk-ride__code {
-  color: #0f172a;
-  font-weight: 800;
+  color: #1a1a1a;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 28px;
+  letter-spacing: 0;
 }
 
 .tk-ride__type {
-  color: #64748b;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  color: #444444;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 20px;
+  text-transform: uppercase;
 }
 
 .tk-ride__head .lb-bus {
-  width: 84px;
-  height: 48px;
+  width: 96px;
+  height: 56px;
   object-fit: contain;
+  object-position: right center;
   display: block;
+  flex-shrink: 0;
+  margin-left: auto;
 }
 
 .tk-ride__stop {
   display: grid;
-  grid-template-columns: 22px 1fr auto;
-  gap: 10px;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  column-gap: 12px;
   align-items: center;
-  margin-top: 12px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: #f8fafc;
+  padding: 12px 0;
+  border-bottom: 1px solid #e6ebf2;
+}
+
+.tk-ride__stop.is-dest {
+  border-bottom: 0;
 }
 
 .tk-pin {
-  width: 16px;
-  height: 16px;
-  background: #2563eb;
-  clip-path: path('M8 0.5a4.6 4.6 0 0 0-4.6 4.6c0 3.4 4.6 8.4 4.6 8.4s4.6-5 4.6-8.4A4.6 4.6 0 0 0 8 0.5zm0 6.2a1.6 1.6 0 1 1 0-3.2 1.6 1.6 0 0 1 0 3.2z');
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
 }
 
-.tk-ride__stop span {
+.tk-pin svg {
   display: block;
-  color: #64748b;
+  width: 40px;
+  height: 40px;
+}
+
+.tk-ride__text span {
+  display: block;
+  color: #666666;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: 0;
 }
 
-.tk-ride__stop strong {
+.tk-ride__text strong {
   display: block;
-  font-size: 15px;
+  margin-top: 2px;
+  color: #1a1a1a;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: 0;
 }
 
-.tk-ride__stop b {
-  color: #1d4ed8;
-  font-size: 18px;
+.tk-fare {
+  color: #060496;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 28px;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+/* Source divider starts after icon column */
+.tk-ride__stop:not(.is-dest) {
+  border-bottom: 0;
+  position: relative;
+}
+
+.tk-ride__stop:not(.is-dest)::after {
+  content: '';
+  position: absolute;
+  left: 52px;
+  right: 0;
+  bottom: 0;
+  border-bottom: 1px solid #e6ebf2;
 }

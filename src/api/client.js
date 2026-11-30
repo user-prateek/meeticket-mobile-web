@@ -34,7 +34,7 @@ function readApiErrorMessage(data) {
     if (typeof fromList === 'string' && fromList.trim()) return fromList.trim()
   }
 
-  const direct = data.error || data.errorMessage || data.message
+  const direct = data.error || data.errorMessage || data.message || data.msg
   if (typeof direct === 'string' && direct.trim() && direct !== '[object Object]') {
     return direct.trim()
   }
@@ -46,15 +46,53 @@ function readApiErrorMessage(data) {
  * `payload` object becomes query params.
  */
 export async function GetRequest(url, payload = {}, { signal, headers: extraHeaders } = {}) {
-  const response = await fetch(url + toQuery(payload), {
-    method: 'GET',
-    headers: headers(extraHeaders),
-    signal,
-  })
-  if (!response.ok) {
-    throw new Error(`Request failed (${response.status})`)
+  let response
+  try {
+    response = await fetch(url + toQuery(payload), {
+      method: 'GET',
+      headers: headers(extraHeaders),
+      signal,
+    })
+  } catch (error) {
+    if (error?.name === 'AbortError') throw error
+    const err = new Error(
+      error?.message?.includes('Failed to fetch')
+        ? 'Network error — check CORS or API availability'
+        : error?.message || 'Network request failed',
+    )
+    err.cause = error
+    throw err
   }
-  return response.json()
+
+  const text = await response.text()
+  let data = null
+  try {
+    data = text ? JSON.parse(text) : null
+  } catch {
+    data = text?.trim() ? text.trim() : null
+  }
+
+  if (!response.ok) {
+    const apiMessage = readApiErrorMessage(data)
+    const message =
+      apiMessage ||
+      (typeof data === 'string' && data) ||
+      text?.slice(0, 200) ||
+      `Request failed (${response.status})`
+    const err = new Error(message)
+    err.status = response.status
+    err.body = data
+    throw err
+  }
+
+  // Empty 2xx body — treat as null rather than JSON.parse crash.
+  if (!text) return null
+  if (data !== null && typeof data === 'object') return data
+  try {
+    return JSON.parse(text)
+  } catch {
+    return data
+  }
 }
 
 /**

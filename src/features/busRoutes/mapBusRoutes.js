@@ -269,7 +269,8 @@ export function mapNearbyBus(
   if (!showAll && !board?.stop_id) return null
 
   const fare = Number(item?.fare)
-  const eta = Number(item?.eta_minutes)
+  const etaRaw = item?.eta_minutes
+  const eta = etaRaw == null || etaRaw === '' ? NaN : Number(etaRaw)
   const distanceM = Number(item?.distance_m)
   const live = liveSpotFromRecentPositions(item?.recent_positions)
   const vehicleLat =
@@ -300,22 +301,34 @@ export function mapNearbyBus(
   const id = vehicleId || String(item?.trip_id || index)
   // Triangle only when recent_positions has a from→to bearing; never invent from dest.
   const heading = Number.isFinite(live?.heading) ? live.heading : null
-  const corridor = routeCorridor(item?.route_name)
-  const [corridorFrom, corridorTo] = corridor
-    ? corridor.split('→').map((part) => part.trim())
-    : ['', '']
+  // API: origin/destination = full bus route; fromstop/tostop = board/alight.
+  const origin = titleLabel(item?.origin)
+  const destination = titleLabel(item?.destination)
+  const fromStop =
+    titleLabel(item?.fromstop ?? item?.from_stop) ||
+    titleLabel(board?.stop_name) ||
+    'Bus'
+  const toStop =
+    titleLabel(item?.tostop ?? item?.to_stop) ||
+    titleLabel(dest?.stop_name) ||
+    (showAll ? 'Active' : 'Any destination')
   return {
     id,
     vehicleId,
     tripId: String(item?.trip_id || ''),
     routeId: String(item?.chalo_route_id || ''),
     routeName: String(item?.route_name || ''),
-    code: routeCode(item?.route_name) || 'Bus',
-    corridor,
-    from: titleLabel(board?.stop_name) || corridorFrom || titleLabel(item?.route_name) || 'Bus',
-    to: titleLabel(dest?.stop_name) || corridorTo || (showAll ? 'Active' : 'Any destination'),
-    originStopId: String(board?.stop_id || ''),
-    destinationStopId: String(dest?.stop_id || ''),
+    code: routeCode(item?.route_name) || String(item?.route_code || '') || 'Bus',
+    origin,
+    destination,
+    fromStop,
+    toStop,
+    /** @deprecated use fromStop / toStop / origin / destination */
+    from: fromStop,
+    to: toStop,
+    corridor: origin && destination ? `${origin} → ${destination}` : '',
+    originStopId: String(board?.stop_id || item?.from_stop_id || ''),
+    destinationStopId: String(dest?.stop_id || item?.to_stop_id || ''),
     lat,
     lng,
     destLat,
@@ -329,8 +342,15 @@ export function mapNearbyBus(
     distanceM: Number.isFinite(distanceM) && distanceM > 0 ? distanceM : null,
     distanceLabel: formatDistance(distanceM),
     etaMinutes,
-    departLabel: etaMinutes != null ? `${etaMinutes} Min` : '',
-    scheduled: false,
+    departLabel: (() => {
+      if (etaMinutes != null) return `${etaMinutes} Min`
+      const raw = String(item?.depart_time || item?.departLabel || '').trim()
+      if (!raw) return ''
+      // Already a display clock ("12:31 PM") — keep as-is.
+      if (/[ap]m/i.test(raw)) return raw
+      return clockLabel(raw) || ''
+    })(),
+    scheduled: Boolean(item?.depart_time && etaMinutes == null),
     category,
     color: busColor(id, index),
     choices: fareInr ? [{ fareInr, category, classId }] : [],

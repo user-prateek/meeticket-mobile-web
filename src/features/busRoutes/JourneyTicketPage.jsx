@@ -2,18 +2,17 @@ import { useEffect, useMemo, useState } from 'react'
 import QRCode from 'react-qr-code'
 import { useLocation } from 'react-router-dom'
 import meeticketSeal from '../../assets/brands/meeticket.png'
-import { fetchOrderPgStatus } from '../../api/orders'
+import { BackIcon, CheckIcon, RefreshIcon } from '../../components/icons'
 import { useAppNavigate } from '../../hooks/useAppNavigate'
 import { TicketQrDisplay } from '../tickets/TicketQrDisplay'
-import { mapPgStatusToLiveBusTicket } from './mapPgTicket'
-import { LIVEBUS_SAMPLE_ORDER_ID } from './sampleOrder'
+import { fetchLiveBusTicket } from './api'
 import { LiveBusMark } from './LiveBusMark'
 import './JourneyTicketPage.css'
 
 function readQuery(search) {
   const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search)
   return {
-    orderId: params.get('order') || params.get('order_id') || LIVEBUS_SAMPLE_ORDER_ID,
+    orderId: params.get('order') || params.get('order_id') || '',
     raw: params,
   }
 }
@@ -42,24 +41,50 @@ function parseValidUntil(value) {
 function MetaIcon({ kind }) {
   if (kind === 'date') {
     return (
-      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-        <rect x="2" y="3" width="12" height="11" rx="2" fill="none" stroke="currentColor" strokeWidth="1.4" />
-        <path d="M2 6.5h12M5 2v2.5M11 2v2.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="4" y="5" width="16" height="15" rx="2" stroke="currentColor" strokeWidth="1.8" />
+        <path d="M8 3.5V7M16 3.5V7M4 10h16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
       </svg>
     )
   }
   if (kind === 'seat') {
     return (
-      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-        <circle cx="8" cy="5.2" r="2.2" fill="none" stroke="currentColor" strokeWidth="1.4" />
-        <path d="M3.8 13c.8-2 2.3-3 4.2-3s3.4 1 4.2 3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="8" r="3" stroke="currentColor" strokeWidth="1.8" />
+        <path
+          d="M6 19c1.2-3 3.2-4.5 6-4.5S16.8 16 18 19"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+        />
       </svg>
     )
   }
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-      <rect x="2" y="3" width="12" height="10" rx="2" fill="none" stroke="currentColor" strokeWidth="1.4" />
-      <path d="M5 8h6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="3" y="6" width="18" height="12" rx="2" stroke="currentColor" strokeWidth="1.8" />
+      <circle cx="9" cy="12" r="1.6" fill="currentColor" />
+      <path d="M13 11h5M13 14h4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function LangChevron() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+function StopPin() {
+  return (
+    <svg width="40" height="40" viewBox="0 0 34 34" fill="none" aria-hidden="true">
+      <rect width="34" height="34" rx="17" fill="#E4F3FE" />
+      <path
+        d="M18.3242 16.4713C18.6914 16.1188 18.875 15.695 18.875 15.2C18.875 14.705 18.6914 14.2813 18.3242 13.9288C17.957 13.5763 17.5156 13.4 17 13.4C16.4844 13.4 16.043 13.5763 15.6758 13.9288C15.3086 14.2813 15.125 14.705 15.125 15.2C15.125 15.695 15.3086 16.1188 15.6758 16.4713C16.043 16.8238 16.4844 17 17 17C17.5156 17 17.957 16.8238 18.3242 16.4713ZM17 26C14.4844 23.945 12.6055 22.0363 11.3633 20.2738C10.1211 18.5113 9.5 16.88 9.5 15.38C9.5 13.13 10.2539 11.3375 11.7617 10.0025C13.2695 8.6675 15.0156 8 17 8C18.9844 8 20.7305 8.6675 22.2383 10.0025C23.7461 11.3375 24.5 13.13 24.5 15.38C24.5 16.88 23.8789 18.5113 22.6367 20.2738C21.3945 22.0363 19.5156 23.945 17 26Z"
+        fill="#407AFE"
+      />
     </svg>
   )
 }
@@ -92,15 +117,12 @@ export function JourneyTicketPage() {
       setLoading(false)
       return undefined
     }
-    // Local cancel only — do not abort shared pg/status (StrictMode + dedupeInFlight).
     let cancelled = false
     setLoading(true)
     setError('')
-    fetchOrderPgStatus(query.orderId)
-      .then((status) => {
+    fetchLiveBusTicket(query.orderId)
+      .then((next) => {
         if (cancelled) return
-        const next = mapPgStatusToLiveBusTicket(status, { orderId: query.orderId })
-        if (!next) throw new Error('No bus booking found for this order')
         setTicket(next)
       })
       .catch((err) => {
@@ -124,22 +146,30 @@ export function JourneyTicketPage() {
     navigate('/livebus')
   }
 
-  const qrFallback = ticket?.reference || ticket?.orderId || 'meeticket'
+  function refreshQr() {
+    if (expired) return
+    setQrKey((key) => key + 1)
+  }
+
+  const qrFallback = ticket?.qrPayload || ticket?.reference || ticket?.orderId || 'meeticket'
 
   return (
     <section className="tk-page">
       <header className="tk-header">
         <button type="button" className="tk-back" onClick={goBack} aria-label="Go back">
-          ‹
+          <BackIcon size={24} />
         </button>
         <h1>TGSRTC Hyderabad</h1>
-        <button type="button" className="tk-lang">
-          తెలుగు <span aria-hidden="true">›</span>
+        <button type="button" className="tk-lang" aria-label="Switch language">
+          తెలుగు
+          <LangChevron />
         </button>
       </header>
+
       <div className="tk-scroll">
         {loading ? <p className="tk-status">Loading your ticket…</p> : null}
         {error ? <p className="tk-status">{error}</p> : null}
+
         {ticket ? (
           <>
             <article className="tk-card">
@@ -157,73 +187,101 @@ export function JourneyTicketPage() {
                   ID: {ticket.passengerId || '—'}
                 </span>
               </div>
+
               <div className="tk-valid">
-                <div>
+                <div className="tk-valid__copy">
                   <p>{expired ? 'Ticket expired' : 'Ticket is Valid Till'}</p>
-                  <strong>
-                    {hours} : {minutes} : {seconds}
-                  </strong>
-                  <small>
-                    <span>HRS</span>
-                    <span>MNS</span>
-                    <span>SECS</span>
-                  </small>
+                  <div className="tk-clock" aria-label={`${hours} hours ${minutes} minutes ${seconds} seconds`}>
+                    <div className="tk-clock__unit">
+                      <b>{hours}</b>
+                      <small>HRS</small>
+                    </div>
+                    <span className="tk-clock__colon" aria-hidden="true">
+                      :
+                    </span>
+                    <div className="tk-clock__unit">
+                      <b>{minutes}</b>
+                      <small>MNS</small>
+                    </div>
+                    <span className="tk-clock__colon" aria-hidden="true">
+                      :
+                    </span>
+                    <div className="tk-clock__unit">
+                      <b>{seconds}</b>
+                      <small>SECS</small>
+                    </div>
+                  </div>
                 </div>
-                <img src={meeticketSeal} alt="MeeTicket" />
+                <img className="tk-seal" src={meeticketSeal} alt="MeeTicket" />
               </div>
+
+              <hr className="tk-divider" />
+
               <div className="tk-qr">
-                {ticket.reference ? (
+                {ticket.useLocalQr || !ticket.reference ? (
+                  <QRCode value={qrFallback} size={220} />
+                ) : (
                   <TicketQrDisplay
                     key={qrKey}
                     bookingReferenceNumber={ticket.reference}
                     fallbackPayload={qrFallback}
-                    size={196}
+                    size={220}
                     className="tk-qr__display"
                     expired={expired}
                     onValidUntil={setQrValidUntil}
                   />
-                ) : (
-                  <QRCode value={qrFallback} size={196} />
                 )}
               </div>
+
               <div className="tk-actions">
                 <span className={`tk-valid-pill${expired ? ' is-expired' : ''}`}>
-                  <i aria-hidden="true">{expired ? '×' : '✓'}</i> {expired ? 'Expired' : 'Valid'}
+                  <i aria-hidden="true">
+                    {expired ? '×' : <CheckIcon size={12} />}
+                  </i>
+                  {expired ? 'Expired' : 'Valid'}
                 </span>
-                <button type="button" onClick={() => setQrKey((key) => key + 1)} disabled={expired}>
-                  <span aria-hidden="true">↻</span> Refresh QR
+                <button type="button" onClick={refreshQr} disabled={expired}>
+                  <RefreshIcon size={16} />
+                  Refresh QR
                 </button>
               </div>
+
               <p className="tk-note">
                 <i aria-hidden="true">i</i>
-                Show this QR code at the entry gate/ validator for a smooth journey.
+                <span>Show this QR code at the entry gate/ validator for a smooth journey.</span>
               </p>
             </article>
 
             <article className="tk-card tk-ride">
               <div className="tk-ride__head">
-                <strong className="tk-ride__title">
-                  <span className="tk-ride__code">{ticket.code}</span>
+                <div className="tk-ride__title">
+                  <strong className="tk-ride__code">{ticket.code}</strong>
                   {ticket.category ? (
                     <span className="tk-ride__type">{String(ticket.category).toUpperCase()}</span>
                   ) : null}
-                </strong>
+                </div>
                 <LiveBusMark />
               </div>
+
               <div className="tk-ride__stop">
-                <span className="tk-pin" aria-hidden="true" />
-                <div>
+                <span className="tk-pin" aria-hidden="true">
+                  <StopPin />
+                </span>
+                <div className="tk-ride__text">
                   <span>Source Stop</span>
                   <strong>{ticket.boardingStop}</strong>
                 </div>
               </div>
-              <div className="tk-ride__stop">
-                <span className="tk-pin" aria-hidden="true" />
-                <div>
+
+              <div className="tk-ride__stop is-dest">
+                <span className="tk-pin" aria-hidden="true">
+                  <StopPin />
+                </span>
+                <div className="tk-ride__text">
                   <span>Destination Stop</span>
                   <strong>{ticket.alightingStop}</strong>
                 </div>
-                <b>₹{ticket.fareInr}</b>
+                <b className="tk-fare">₹{ticket.fareInr}</b>
               </div>
             </article>
           </>

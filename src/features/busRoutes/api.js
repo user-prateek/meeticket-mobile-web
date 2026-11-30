@@ -1,7 +1,9 @@
 import { GetRequest } from '../../api/client'
 import { tgsrtcBaseUrl, urls } from '../../api/config'
+import { fetchOrderPgStatus } from '../../api/orders'
 import { mapNearbyBus } from './mapBusRoutes'
 import { mapRouteCheckout } from './mapCheckout'
+import { mapPgStatusToLiveBusTicket } from './mapPgTicket'
 import { mapVehicleEta } from './mapVehicleEta'
 
 const NEARBY_DEFAULTS = {
@@ -29,6 +31,13 @@ export async function fetchBusRouteOptions(
   trip,
   { signal, showAll, filterByDestination } = {},
 ) {
+  const show_all = Boolean(showAll ?? trip?.showAll ?? NEARBY_DEFAULTS.show_all)
+  const filter_by_destination = Boolean(
+    filterByDestination ??
+      trip?.filterByDestination ??
+      NEARBY_DEFAULTS.filter_by_destination,
+  )
+
   const url = urls.nearbyBuses
   if (!url) throw new Error('TGSRTC API is not configured')
   if (
@@ -39,13 +48,6 @@ export async function fetchBusRouteOptions(
   ) {
     throw new Error('from_lat, from_lon, to_lat and to_lon are required')
   }
-
-  const show_all = Boolean(showAll ?? trip?.showAll ?? NEARBY_DEFAULTS.show_all)
-  const filter_by_destination = Boolean(
-    filterByDestination ??
-      trip?.filterByDestination ??
-      NEARBY_DEFAULTS.filter_by_destination,
-  )
 
   const payload = {
     ...NEARBY_DEFAULTS,
@@ -81,6 +83,7 @@ export async function fetchRouteDetail(
 ) {
   const id = String(vehicleId || '').trim()
   if (!id) throw new Error('Vehicle is missing')
+
   if (!tgsrtcBaseUrl) throw new Error('TGSRTC API is not configured')
   if (custLat == null || custLon == null) {
     throw new Error('from_lat and from_lon are required')
@@ -115,4 +118,12 @@ export async function fetchRouteCheckout(query, { signal } = {}) {
     { signal },
   )
   return mapRouteCheckout(detail, query)
+}
+
+/** Livebus ticket / QR validation screen. */
+export async function fetchLiveBusTicket(orderId, { signal } = {}) {
+  const status = await fetchOrderPgStatus(orderId, { signal })
+  const next = mapPgStatusToLiveBusTicket(status, { orderId })
+  if (!next) throw new Error('No bus booking found for this order')
+  return next
 }

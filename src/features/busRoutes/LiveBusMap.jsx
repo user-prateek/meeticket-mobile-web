@@ -9,12 +9,12 @@ function BusPin({ code, color = '#2563eb', heading = null, showDirection = false
     <div className="br-bus" role="button" aria-label={`Bus ${code}`}>
       <span className="br-bus__tag">
         <svg className="br-bus__tag-icon" viewBox="0 0 16 16" aria-hidden="true">
-          <rect x="1.5" y="4" width="10" height="7" rx="1.4" fill="#2f6bff" />
+          <rect x="1.5" y="4" width="10" height="7" rx="1.4" fill="#060496" />
           <rect x="3" y="5.4" width="2.4" height="2.2" rx="0.3" fill="#fff" />
           <rect x="6.2" y="5.4" width="2.4" height="2.2" rx="0.3" fill="#fff" />
           <circle cx="4.2" cy="11.6" r="1" fill="#1c1c1c" />
           <circle cx="8.6" cy="11.6" r="1" fill="#1c1c1c" />
-          <path d="M11.4 6.2h2.4l1.4 1.8v2.2h-3.8V6.2Z" fill="#2f6bff" />
+          <path d="M11.4 6.2h2.4l1.4 1.8v2.2h-3.8V6.2Z" fill="#060496" />
         </svg>
         {code}
       </span>
@@ -23,36 +23,26 @@ function BusPin({ code, color = '#2563eb', heading = null, showDirection = false
         className="br-bus__rig"
         style={{ transform: `translate(-50%, -50%) rotate(${rotation}deg)` }}
       >
-        {face ? <span className="br-bus__arrow" style={{ borderBottomColor: color }} /> : null}
+        {face ? <span className="br-bus__arrow" style={{ borderBottomColor: '#060496' }} /> : null}
         <span className="br-bus__body" style={{ background: color }} />
       </span>
     </div>
   )
 }
 
-function MapControls({ onZoomIn, onZoomOut, onLocate }) {
+function MapControls({ onLocate }) {
   return (
-    <>
-      <button type="button" className="br-locate" onClick={onLocate} aria-label="My location">
-        <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
-          <circle cx="10" cy="10" r="3" fill="none" stroke="currentColor" strokeWidth="1.6" />
-          <path
-            d="M10 2.5v2.2M10 15.3v2.2M2.5 10h2.2M15.3 10h2.2"
-            stroke="currentColor"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-          />
-        </svg>
-      </button>
-      <div className="br-zoom">
-        <button type="button" onClick={onZoomIn} aria-label="Zoom in">
-          +
-        </button>
-        <button type="button" onClick={onZoomOut} aria-label="Zoom out">
-          −
-        </button>
-      </div>
-    </>
+    <button type="button" className="br-locate" onClick={onLocate} aria-label="My location">
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+        <circle cx="10" cy="10" r="3" fill="none" stroke="currentColor" strokeWidth="1.6" />
+        <path
+          d="M10 2.5v2.2M10 15.3v2.2M2.5 10h2.2M15.3 10h2.2"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+        />
+      </svg>
+    </button>
   )
 }
 
@@ -353,12 +343,6 @@ function OsmLiveBusMap({ center, destination, buses, onSelect }) {
     }
   }, [ready, buses, center, destination])
 
-  function zoomBy(delta) {
-    const map = mapRef.current
-    if (!map) return
-    map.setZoom(map.getZoom() + delta)
-  }
-
   function locate() {
     const map = mapRef.current
     if (!map || !navigator.geolocation) return
@@ -370,7 +354,7 @@ function OsmLiveBusMap({ center, destination, buses, onSelect }) {
   return (
     <div className="br-map">
       <div ref={hostRef} className="br-map__canvas" />
-      <MapControls onZoomIn={() => zoomBy(1)} onZoomOut={() => zoomBy(-1)} onLocate={locate} />
+      <MapControls onLocate={locate} />
     </div>
   )
 }
