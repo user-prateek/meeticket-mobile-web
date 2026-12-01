@@ -408,6 +408,7 @@ function LiveBusDetailPage() {
           routeEnd={mapRouteEnd}
           bus={mapBus}
           busLabel={detail.busLabel}
+          busCategory={detail.category}
         />
       ) : null}
 

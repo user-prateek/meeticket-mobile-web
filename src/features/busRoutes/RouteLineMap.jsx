@@ -6,7 +6,8 @@ import {
   OSM_ATTRIBUTION,
   OSM_TILE_URL,
 } from '../../lib/osmMaps'
-import { haversineM, snapToRoute } from './routeGeometry'
+import { BusRouteMarker } from './BusRouteMarker'
+import { haversineM, orientOnRoute } from './routeGeometry'
 
 /** Route start — plain blue circle (no vehicle glyph). */
 function StartPin() {
@@ -22,27 +23,14 @@ function EndPin() {
   )
 }
 
-/** Top-down bus; nose points north (0°) so CSS rotate(heading) faces travel. */
-function BusTag({ label, heading = 0 }) {
+function busNode({ label, category, heading }) {
   return (
-    <div className="rd-bus">
-      {label ? <span className="rd-bus__label">{label}</span> : null}
-      <span
-        className="rd-bus__body"
-        aria-hidden="true"
-        style={{ transform: `translate(-50%, -50%) rotate(${heading}deg)` }}
-      >
-        <svg width="22" height="36" viewBox="0 0 22 36">
-          <rect x="3" y="2" width="16" height="32" rx="5" fill="#e11d2e" stroke="#fff" strokeWidth="1.6" />
-          <rect x="5.5" y="5" width="11" height="7" rx="1.4" fill="#93c5fd" />
-          <rect x="5.5" y="14" width="11" height="5" rx="1" fill="#fecaca" />
-          <rect x="5.5" y="21" width="11" height="5" rx="1" fill="#fecaca" />
-          <circle cx="7" cy="30.5" r="1.4" fill="#1f2937" />
-          <circle cx="15" cy="30.5" r="1.4" fill="#1f2937" />
-          <path d="M7 2.4h8l-1.2 2.2H8.2Z" fill="#fff" opacity="0.9" />
-        </svg>
-      </span>
-    </div>
+    <BusRouteMarker
+      label={label}
+      category={category}
+      heading={heading}
+      showDirection={Number.isFinite(Number(heading))}
+    />
   )
 }
 
@@ -84,6 +72,7 @@ export function RouteLineMap({
   routeEnd,
   bus,
   busLabel,
+  busCategory = '',
   fitKey = '',
 }) {
   const hostRef = useRef(null)
@@ -105,11 +94,16 @@ export function RouteLineMap({
     animRef.current = 0
   }
 
-  function animateBus(handle, from, to, heading, label) {
+  function headingAt(point) {
+    const oriented = orientOnRoute(point, pathRef.current, { lookAheadM: 28 })
+    return Number.isFinite(oriented?.heading) ? oriented.heading : 0
+  }
+
+  function animateBus(handle, from, to, label, category) {
     cancelAnim()
-    handle.update(<BusTag label={label} heading={heading} />)
     const dist = haversineM(from, to)
     if (dist < 1) {
+      handle.update(busNode({ label, category, heading: headingAt(to) }))
       handle.setPosition(to)
       busPosRef.current = to
       return
@@ -122,6 +116,8 @@ export function RouteLineMap({
         lat: from.lat + (to.lat - from.lat) * k,
         lng: from.lng + (to.lng - from.lng) * k,
       }
+      // Re-orient from path tangent at each frame so curves stay smooth.
+      handle.update(busNode({ label, category, heading: headingAt(next) }))
       handle.setPosition(next)
       if (t < 1) {
         animRef.current = window.requestAnimationFrame(tick)
@@ -307,18 +303,17 @@ export function RouteLineMap({
       return undefined
     }
 
-    const snapped = snapToRoute(bus, pathRef.current)
-    // Live GPS (recent_positions): keep true spot; face next stop via bus.heading.
-    // Estimate: sit on the OSRM line and use path heading when available.
+    const raw = { lat: Number(bus.lat), lng: Number(bus.lng) }
+    // Snap to route geometry; heading always from path look-ahead tangent.
+    const oriented = orientOnRoute(raw, pathRef.current, { lookAheadM: 28 })
     const live = bus.source === 'live'
-    const busPos = live
-      ? { lat: Number(bus.lat), lng: Number(bus.lng) }
-      : snapped?.point || { lat: Number(bus.lat), lng: Number(bus.lng) }
-    const heading = live
-      ? Number(bus.heading) || 0
-      : Number.isFinite(Number(snapped?.heading))
-        ? Number(snapped.heading)
-        : Number(bus.heading) || 0
+    const busPos = live ? raw : oriented?.point || raw
+    const heading = Number.isFinite(oriented?.heading)
+      ? oriented.heading
+      : Number.isFinite(Number(bus.heading))
+        ? Number(bus.heading)
+        : 0
+    const category = busCategory || bus.category || ''
 
     if (!busMarkerRef.current) {
       busMarkerRef.current = mountLeafletHtmlMarker({
@@ -326,16 +321,16 @@ export function RouteLineMap({
         map,
         position: busPos,
         zIndex: 3,
-        className: 'rd-pin-host',
-        node: <BusTag label={busLabel} heading={heading} />,
+        className: 'rd-pin-host brm-host',
+        node: busNode({ label: busLabel, category, heading }),
       })
       busPosRef.current = busPos
       return undefined
     }
 
-    animateBus(busMarkerRef.current, busPosRef.current || busPos, busPos, heading, busLabel)
+    animateBus(busMarkerRef.current, busPosRef.current || busPos, busPos, busLabel, category)
     return undefined
-  }, [ready, bus, busLabel])
+  }, [ready, bus, busLabel, busCategory])
 
   useEffect(() => {
     return () => {

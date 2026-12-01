@@ -187,7 +187,7 @@ function busColor(key, index) {
   return BUS_COLORS[hash % BUS_COLORS.length]
 }
 
-/** Degrees clockwise from north, boarding stop toward the alighting stop. */
+/** Degrees clockwise from north [0, 360). */
 export function routeHeading(fromLat, fromLng, toLat, toLng) {
   if (![fromLat, fromLng, toLat, toLng].every((n) => Number.isFinite(n))) return 0
   const fromLatRad = (fromLat * Math.PI) / 180
@@ -197,7 +197,7 @@ export function routeHeading(fromLat, fromLng, toLat, toLng) {
   const x =
     Math.cos(fromLatRad) * Math.sin(toLatRad) -
     Math.sin(fromLatRad) * Math.cos(toLatRad) * Math.cos(deltaLng)
-  return (Math.atan2(y, x) * 180) / Math.PI
+  return (((Math.atan2(y, x) * 180) / Math.PI) + 360) % 360
 }
 
 const HEADING_MIN_M = 8
@@ -206,7 +206,13 @@ function crumbPoint(row) {
   const lat = coord(row?.lat)
   const lng = coord(row?.lon ?? row?.lng)
   if (lat == null || lng == null) return null
-  return { lat, lng }
+  const time = row?.time || row?.timestamp || ''
+  const ms = Date.parse(String(time).includes('T') ? String(time) : String(time).replace(' ', 'T'))
+  return {
+    lat,
+    lng,
+    ms: Number.isFinite(ms) ? ms : null,
+  }
 }
 
 function approxMeters(a, b) {
@@ -218,31 +224,36 @@ function approxMeters(a, b) {
 
 /**
  * nearby-buses `recent_positions` (no path trail drawn):
- * - last index → map pin (current location)
- * - earlier → later (e.g. 0 west → 1 east) → triangle faces that travel bearing
+ * - current pin = newest crumb (by `time` when present, else last index)
+ * - heading = older → newer travel bearing
  * - single crumb → pin only, no triangle (direction unknown)
  */
 export function liveSpotFromRecentPositions(positions) {
-  const list = Array.isArray(positions) ? positions : []
-  if (!list.length) return null
+  const crumbs = (Array.isArray(positions) ? positions : [])
+    .map(crumbPoint)
+    .filter(Boolean)
+  if (!crumbs.length) return null
 
-  const latest = crumbPoint(list[list.length - 1])
+  const timed = crumbs.filter((row) => row.ms != null)
+  const ordered =
+    timed.length >= 2
+      ? [...crumbs].sort((a, b) => (a.ms ?? 0) - (b.ms ?? 0))
+      : crumbs
+
+  const latest = ordered[ordered.length - 1]
   if (!latest) return null
 
-  // Need ≥2 crumbs: bus already moved from older → latest.
   let heading = null
-  if (list.length >= 2) {
-    for (let i = list.length - 2; i >= 0; i -= 1) {
-      const from = crumbPoint(list[i])
-      if (!from) continue
+  if (ordered.length >= 2) {
+    for (let i = ordered.length - 2; i >= 0; i -= 1) {
+      const from = ordered[i]
       if (approxMeters(from, latest) < HEADING_MIN_M) continue
       heading = routeHeading(from.lat, from.lng, latest.lat, latest.lng)
       break
     }
-    // Even if crumbs are tight, still orient from first → last when we have a pair.
     if (heading == null) {
-      const from = crumbPoint(list[0])
-      if (from && (from.lat !== latest.lat || from.lng !== latest.lng)) {
+      const from = ordered[0]
+      if (from.lat !== latest.lat || from.lng !== latest.lng) {
         heading = routeHeading(from.lat, from.lng, latest.lat, latest.lng)
       }
     }
@@ -272,6 +283,14 @@ export function mapNearbyBus(
   const etaRaw = item?.eta_minutes
   const eta = etaRaw == null || etaRaw === '' ? NaN : Number(etaRaw)
   const distanceM = Number(item?.distance_m)
+  const recentPositions = (Array.isArray(item?.recent_positions) ? item.recent_positions : [])
+    .map((row) => {
+      const plat = coord(row?.lat)
+      const plng = coord(row?.lon ?? row?.lng)
+      if (plat == null || plng == null) return null
+      return { lat: plat, lng: plng }
+    })
+    .filter(Boolean)
   const live = liveSpotFromRecentPositions(item?.recent_positions)
   const vehicleLat =
     live?.lat ??
@@ -299,8 +318,17 @@ export function mapNearbyBus(
   const classId = serviceClassId(item?.service_category)
   const etaMinutes = Number.isFinite(eta) && eta >= 0 ? Math.round(eta) : null
   const id = vehicleId || String(item?.trip_id || index)
-  // Triangle only when recent_positions has a from→to bearing; never invent from dest.
-  const heading = Number.isFinite(live?.heading) ? live.heading : null
+  // Prefer GPS trail heading; else aim pin toward alighting / destination stop.
+  const trailHeading = Number.isFinite(live?.heading) ? live.heading : null
+  const fallHeading =
+    lat != null &&
+    lng != null &&
+    destLat != null &&
+    destLng != null &&
+    (lat !== destLat || lng !== destLng)
+      ? routeHeading(lat, lng, destLat, destLng)
+      : null
+  const heading = trailHeading ?? fallHeading
   // API: origin/destination = full bus route; fromstop/tostop = board/alight.
   const origin = titleLabel(item?.origin)
   const destination = titleLabel(item?.destination)
@@ -335,6 +363,8 @@ export function mapNearbyBus(
     destLng,
     /** Prefer recent_positions[last]; else boarding stop until GPS lands in nearby. */
     positionSource,
+    /** GPS crumbs (older → newer) for map path-tangent heading on list map. */
+    recentPositions,
     heading,
     showDirection: heading != null,
 

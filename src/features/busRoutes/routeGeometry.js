@@ -28,6 +28,12 @@ export function bearingDeg(from, to) {
   return (toDeg(Math.atan2(y, x)) + 360) % 360
 }
 
+export function normalizePath(path) {
+  return (path || [])
+    .map((p) => ({ lat: Number(p?.lat), lng: Number(p?.lng ?? p?.lon) }))
+    .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng))
+}
+
 function projectOnSegment(point, a, b) {
   const ax = a.lng
   const ay = a.lat
@@ -43,18 +49,28 @@ function projectOnSegment(point, a, b) {
   return { point: { lat: ay + t * dy, lng: ax + t * dx }, t }
 }
 
+function interpolate(a, b, t) {
+  return {
+    lat: a.lat + (b.lat - a.lat) * t,
+    lng: a.lng + (b.lng - a.lng) * t,
+  }
+}
+
 /**
- * Snap `point` to the nearest location on `path` and return local heading.
- * Heading is degrees clockwise from north (Leaflet/CSS rotate), always along
- * path order (a → b) so the bus faces the direction of travel.
+ * Snap `point` to the nearest location on `path`.
+ * Heading falls back to the containing segment direction when look-ahead is unavailable.
  */
 export function snapToRoute(point, path) {
-  const pts = (path || [])
-    .map((p) => ({ lat: Number(p?.lat), lng: Number(p?.lng) }))
-    .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng))
+  const pts = normalizePath(path)
   if (!point || pts.length === 0) return null
   if (pts.length === 1) {
-    return { point: { lat: pts[0].lat, lng: pts[0].lng }, heading: 0, distanceM: haversineM(point, pts[0]) }
+    return {
+      point: { lat: pts[0].lat, lng: pts[0].lng },
+      heading: 0,
+      distanceM: haversineM(point, pts[0]),
+      index: 0,
+      t: 0,
+    }
   }
 
   let best = null
@@ -64,16 +80,9 @@ export function snapToRoute(point, path) {
     const projected = projectOnSegment(point, a, b)
     const distanceM = haversineM(point, projected.point)
     if (!best || distanceM < best.distanceM) {
-      // Near the end of a segment, use the next segment so heading stays forward.
-      let headingFrom = a
-      let headingTo = b
-      if (projected.t > 0.92 && i + 2 < pts.length) {
-        headingFrom = b
-        headingTo = pts[i + 2]
-      }
       best = {
         point: projected.point,
-        heading: bearingDeg(headingFrom, headingTo),
+        heading: bearingDeg(a, b),
         distanceM,
         index: i,
         t: projected.t,
@@ -81,4 +90,54 @@ export function snapToRoute(point, path) {
     }
   }
   return best
+}
+
+/**
+ * Walk `aheadM` meters forward along `path` from segment `index` at parameter `t`.
+ * Used so heading follows the upcoming path tangent on curves.
+ */
+export function pointAheadOnRoute(path, index, t, aheadM = 28) {
+  const pts = normalizePath(path)
+  if (pts.length === 0) return null
+  if (pts.length === 1) return { lat: pts[0].lat, lng: pts[0].lng }
+
+  const startIndex = Math.max(0, Math.min(index, pts.length - 2))
+  const startT = Math.max(0, Math.min(1, Number(t) || 0))
+  let cur = interpolate(pts[startIndex], pts[startIndex + 1], startT)
+  let remaining = Math.max(0, Number(aheadM) || 0)
+  if (remaining <= 0) return cur
+
+  for (let i = startIndex; i < pts.length - 1; i += 1) {
+    const end = pts[i + 1]
+    const segLen = haversineM(cur, end)
+    if (segLen < 1e-3) {
+      cur = end
+      continue
+    }
+    if (segLen >= remaining) {
+      const u = remaining / segLen
+      return interpolate(cur, end, u)
+    }
+    remaining -= segLen
+    cur = end
+  }
+  return cur
+}
+
+/**
+ * Orient a vehicle on a route polyline:
+ * 1) nearest point on path
+ * 2) heading = bearing from that point to a point slightly ahead along the path
+ */
+export function orientOnRoute(point, path, { lookAheadM = 28 } = {}) {
+  const snap = snapToRoute(point, path)
+  if (!snap) return null
+  const ahead = pointAheadOnRoute(path, snap.index, snap.t, lookAheadM)
+  if (!ahead) return snap
+  if (haversineM(snap.point, ahead) < 0.75) return snap
+  return {
+    ...snap,
+    heading: bearingDeg(snap.point, ahead),
+    ahead,
+  }
 }

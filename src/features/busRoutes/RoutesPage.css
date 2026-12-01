@@ -100,88 +100,72 @@
   background: #d7e3d4;
 }
 
-.br-bus-host,
-.br-bus-host.leaflet-marker-icon {
+.br-you-host,
+.br-you-host.leaflet-marker-icon,
+.br-dest-host,
+.br-dest-host.leaflet-marker-icon {
   background: none;
   border: none;
 }
 
-.br-bus {
+.br-you,
+.br-dest {
   position: relative;
   width: 0;
   height: 0;
-  cursor: pointer;
+  pointer-events: none;
 }
 
-.br-bus__tag {
+.br-you__label,
+.br-dest__label {
   position: absolute;
   left: 50%;
-  bottom: 28px;
+  bottom: 38px;
   transform: translateX(-50%);
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 8px 3px 6px;
-  border: 1px solid var(--mt-navy);
-  border-radius: 10px;
+  padding: 3px 8px;
+  border-radius: 999px;
   background: #fff;
   color: #1a1a1a;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   line-height: 1.2;
   white-space: nowrap;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.18);
 }
 
-.br-bus__tag-icon {
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
+.br-you__label {
+  border: 1px solid #ff5a1f;
+  color: #c2410c;
 }
 
-.br-bus__rig {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 22px;
-  height: 46px;
-  transform-origin: center center;
-}
-
-.br-bus__body {
-  position: absolute;
-  left: 2px;
-  bottom: 0;
-  width: 18px;
-  height: 30px;
-  border-radius: 5px;
-  border: 1.5px solid rgba(15, 23, 42, 0.35);
-  box-shadow: 0 2px 4px rgba(15, 23, 42, 0.35);
-}
-
-.br-bus__body::before {
-  content: '';
-  position: absolute;
-  left: 3px;
-  right: 3px;
-  top: 4px;
-  height: 7px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.78);
-}
-
-/* Directional nose — same color as bus body, ahead of travel. */
-.br-bus__arrow {
+.br-you__pin {
   position: absolute;
   left: 50%;
-  top: -2px;
-  width: 0;
-  height: 0;
-  transform: translateX(-50%);
-  border-right: 8px solid transparent;
-  border-left: 8px solid transparent;
-  border-bottom: 11px solid currentColor;
-  filter: drop-shadow(0 1px 1px rgba(15, 23, 42, 0.3));
+  top: 0;
+  transform: translate(-50%, -90%);
+  filter: drop-shadow(0 2px 3px rgba(15, 23, 42, 0.3));
+}
+
+.br-dest__label {
+  bottom: 18px;
+  border: 1px solid #e11d2e;
+  color: #b91c1c;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.br-dest__dot {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 14px;
+  height: 14px;
+  transform: translate(-50%, -50%);
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: #e11d2e;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.35);
 }
 
 .br-locate,

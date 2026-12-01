@@ -1,31 +1,64 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { mountLeafletHtmlMarker } from '../../lib/leafletHtmlMarker'
 import { loadLeaflet, OSM_ATTRIBUTION, OSM_TILE_URL } from '../../lib/osmMaps'
+import { BusRouteMarker } from './BusRouteMarker'
+import { orientOnRoute } from './routeGeometry'
 
-function BusPin({ code, color = '#2563eb', heading = null, showDirection = false }) {
-  const face = showDirection && Number.isFinite(Number(heading))
-  const rotation = face ? Number(heading) : 0
+/** Build a short path for list-map orientation: GPS crumbs, else bus → destination. */
+function busOrientationPath(bus) {
+  const crumbs = Array.isArray(bus?.recentPositions) ? bus.recentPositions : []
+  if (crumbs.length >= 2) return crumbs
+  if (
+    Number.isFinite(Number(bus?.lat)) &&
+    Number.isFinite(Number(bus?.lng)) &&
+    Number.isFinite(Number(bus?.destLat)) &&
+    Number.isFinite(Number(bus?.destLng))
+  ) {
+    return [
+      { lat: Number(bus.lat), lng: Number(bus.lng) },
+      { lat: Number(bus.destLat), lng: Number(bus.destLng) },
+    ]
+  }
+  return []
+}
+
+function orientBusMarker(bus, position) {
+  const path = busOrientationPath(bus)
+  const oriented = path.length ? orientOnRoute(position || bus, path, { lookAheadM: 28 }) : null
+  const heading = Number.isFinite(oriented?.heading)
+    ? oriented.heading
+    : Number.isFinite(Number(bus?.heading))
+      ? Number(bus.heading)
+      : null
+  return {
+    heading,
+    showDirection: heading != null,
+  }
+}
+
+/** Customer location — clear pin so nearby buses are easy to compare. */
+function YouPin() {
   return (
-    <div className="br-bus" role="button" aria-label={`Bus ${code}`}>
-      <span className="br-bus__tag">
-        <svg className="br-bus__tag-icon" viewBox="0 0 16 16" aria-hidden="true">
-          <rect x="1.5" y="4" width="10" height="7" rx="1.4" fill="#060496" />
-          <rect x="3" y="5.4" width="2.4" height="2.2" rx="0.3" fill="#fff" />
-          <rect x="6.2" y="5.4" width="2.4" height="2.2" rx="0.3" fill="#fff" />
-          <circle cx="4.2" cy="11.6" r="1" fill="#1c1c1c" />
-          <circle cx="8.6" cy="11.6" r="1" fill="#1c1c1c" />
-          <path d="M11.4 6.2h2.4l1.4 1.8v2.2h-3.8V6.2Z" fill="#060496" />
+    <div className="br-you" aria-label="Your location">
+      <span className="br-you__label">You</span>
+      <span className="br-you__pin" aria-hidden="true">
+        <svg width="28" height="36" viewBox="0 0 28 36" fill="none">
+          <path
+            d="M14 0C6.82 0 1 5.82 1 13c0 9.75 13 23 13 23s13-13.25 13-23C27 5.82 21.18 0 14 0Z"
+            fill="#FF5A1F"
+          />
+          <circle cx="14" cy="13" r="5" fill="#fff" />
         </svg>
-        {code}
       </span>
-      {/* Same bus-shape pin as before; rotate only when recent_positions gives a bearing. */}
-      <span
-        className="br-bus__rig"
-        style={{ transform: `translate(-50%, -50%) rotate(${rotation}deg)` }}
-      >
-        {face ? <span className="br-bus__arrow" style={{ borderBottomColor: '#060496' }} /> : null}
-        <span className="br-bus__body" style={{ background: color }} />
-      </span>
+    </div>
+  )
+}
+
+function DestPin({ name = 'Destination' }) {
+  return (
+    <div className="br-dest" aria-label={name}>
+      <span className="br-dest__label">{name}</span>
+      <span className="br-dest__dot" aria-hidden="true" />
     </div>
   )
 }
@@ -134,9 +167,10 @@ function fitLiveBusView(map, L, buses, center, destination) {
     const pin = pinPosition(bus, index, usable)
     return L.latLng(pin.lat, pin.lng)
   })
+  // Always keep the customer pin in frame when nearby so buses are comparable.
   if (center) {
     const mid = L.latLngBounds(spots).getCenter()
-    if (metersBetween(center, mid) < 400) spots.push(L.latLng(center.lat, center.lng))
+    if (metersBetween(center, mid) < 800) spots.push(L.latLng(center.lat, center.lng))
   }
 
   const mid = L.latLngBounds(spots).getCenter()
@@ -156,14 +190,18 @@ function OsmLiveBusMap({ center, destination, buses, onSelect }) {
   const markersByIdRef = useRef(new Map())
   const animByIdRef = useRef(new Map())
   const busesByIdRef = useRef(new Map())
-  const placesRef = useRef([])
+  const youMarkerRef = useRef(null)
+  const destMarkerRef = useRef(null)
   const fittedRef = useRef(false)
   const placesKeyRef = useRef('')
   const centerRef = useRef(center)
   const onSelectRef = useRef(onSelect)
   const [ready, setReady] = useState(false)
+  const [liveYou, setLiveYou] = useState(null)
   centerRef.current = center
   onSelectRef.current = onSelect
+
+  const you = liveYou || center
 
   function cancelAnim(id) {
     const frame = animByIdRef.current.get(id)
@@ -229,11 +267,35 @@ function OsmLiveBusMap({ center, destination, buses, onSelect }) {
       animByIdRef.current.clear()
       markersByIdRef.current.forEach((marker) => marker.clear())
       markersByIdRef.current.clear()
-      placesRef.current.forEach((layer) => mapRef.current?.removeLayer(layer))
-      placesRef.current = []
+      youMarkerRef.current?.clear()
+      youMarkerRef.current = null
+      destMarkerRef.current?.clear()
+      destMarkerRef.current = null
       mapRef.current?.remove()
       mapRef.current = null
     }
+  }, [])
+
+  // Prefer device GPS for the customer pin when the browser allows it.
+  useEffect(() => {
+    if (!navigator.geolocation) return undefined
+    const onOk = (position) => {
+      setLiveYou({
+        lat: position.coords.latitude,
+        lng: position.coords.longitude,
+      })
+    }
+    navigator.geolocation.getCurrentPosition(onOk, () => {}, {
+      enableHighAccuracy: true,
+      maximumAge: 30000,
+      timeout: 12000,
+    })
+    const watchId = navigator.geolocation.watchPosition(onOk, () => {}, {
+      enableHighAccuracy: true,
+      maximumAge: 15000,
+      timeout: 20000,
+    })
+    return () => navigator.geolocation.clearWatch(watchId)
   }, [])
 
   useEffect(() => {
@@ -242,39 +304,49 @@ function OsmLiveBusMap({ center, destination, buses, onSelect }) {
     if (!ready || !map || !L) return
 
     const placesKey = [
-      center ? `${center.lat},${center.lng}` : '',
+      you ? `${you.lat},${you.lng}` : '',
       destination ? `${destination.lat},${destination.lng},${destination.name || ''}` : '',
     ].join('|')
     if (placesKey !== placesKeyRef.current) {
-      placesRef.current.forEach((layer) => map.removeLayer(layer))
-      const places = []
-      if (center) {
-        places.push(
-          L.circleMarker([center.lat, center.lng], {
-            radius: 8,
-            color: '#fff',
-            weight: 3,
-            fillColor: '#ff5a1f',
-            fillOpacity: 1,
+      if (you) {
+        if (!youMarkerRef.current) {
+          youMarkerRef.current = mountLeafletHtmlMarker({
+            L,
+            map,
+            position: you,
+            zIndex: 4,
+            className: 'br-you-host',
+            node: <YouPin />,
           })
-            .bindTooltip('You', { direction: 'top' })
-            .addTo(map),
-        )
+        } else {
+          youMarkerRef.current.setPosition(you)
+          youMarkerRef.current.update(<YouPin />)
+        }
+      } else if (youMarkerRef.current) {
+        youMarkerRef.current.clear()
+        youMarkerRef.current = null
       }
+
       if (destination) {
-        places.push(
-          L.circleMarker([destination.lat, destination.lng], {
-            radius: 8,
-            color: '#fff',
-            weight: 3,
-            fillColor: '#e11d2e',
-            fillOpacity: 1,
+        const destNode = <DestPin name={destination.name || 'Destination'} />
+        if (!destMarkerRef.current) {
+          destMarkerRef.current = mountLeafletHtmlMarker({
+            L,
+            map,
+            position: destination,
+            zIndex: 3,
+            className: 'br-dest-host',
+            node: destNode,
           })
-            .bindTooltip(destination.name || 'Alight', { direction: 'top' })
-            .addTo(map),
-        )
+        } else {
+          destMarkerRef.current.setPosition(destination)
+          destMarkerRef.current.update(destNode)
+        }
+      } else if (destMarkerRef.current) {
+        destMarkerRef.current.clear()
+        destMarkerRef.current = null
       }
-      placesRef.current = places
+
       placesKeyRef.current = placesKey
     }
 
@@ -291,12 +363,21 @@ function OsmLiveBusMap({ center, destination, buses, onSelect }) {
       const pos = pinPosition(bus, index, buses)
       const existing = markersByIdRef.current.get(bus.id)
       const canOpen = Boolean(bus.routeId || bus.vehicleId)
+      const orientation = orientBusMarker(bus, pos)
+      const busId = bus.id
+      const selectBus = canOpen
+        ? () => {
+            const latest = busesByIdRef.current.get(busId)
+            if (latest) onSelectRef.current?.(latest)
+          }
+        : undefined
       const node = (
-        <BusPin
+        <BusRouteMarker
           code={bus.code}
-          color={bus.color}
-          heading={bus.heading}
-          showDirection={bus.showDirection}
+          category={bus.category}
+          heading={orientation.heading}
+          showDirection={orientation.showDirection}
+          onSelect={selectBus}
         />
       )
       if (existing) {
@@ -304,32 +385,26 @@ function OsmLiveBusMap({ center, destination, buses, onSelect }) {
         animateMarker(bus.id, existing, existing.lastPos || pos, pos)
         return
       }
-      const busId = bus.id
       const handle = mountLeafletHtmlMarker({
         L,
         map,
         position: pos,
-        className: 'br-bus-host',
+        className: 'br-bus-host brm-host',
         interactive: canOpen,
-        onClick: canOpen
-          ? () => {
-              const latest = busesByIdRef.current.get(busId)
-              if (latest) onSelectRef.current?.(latest)
-            }
-          : undefined,
+        onClick: selectBus,
         node,
       })
       handle.lastPos = pos
       markersByIdRef.current.set(bus.id, handle)
     })
 
-    const shouldFit = !fittedRef.current && (buses.length || center || destination)
+    const shouldFit = !fittedRef.current && (buses.length || you || destination)
     map.invalidateSize()
     if (!shouldFit) return undefined
 
     const runFit = () => {
       map.invalidateSize()
-      fitLiveBusView(map, L, buses, center, destination)
+      fitLiveBusView(map, L, buses, you, destination)
     }
     runFit()
     const t1 = window.setTimeout(runFit, 50)
@@ -341,14 +416,25 @@ function OsmLiveBusMap({ center, destination, buses, onSelect }) {
       window.clearTimeout(t1)
       window.clearTimeout(t2)
     }
-  }, [ready, buses, center, destination])
+  }, [ready, buses, you, destination])
 
   function locate() {
     const map = mapRef.current
     if (!map || !navigator.geolocation) return
-    navigator.geolocation.getCurrentPosition((position) => {
-      map.setView([position.coords.latitude, position.coords.longitude], 16)
-    })
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const next = {
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
+        }
+        setLiveYou(next)
+        map.setView([next.lat, next.lng], 17)
+      },
+      () => {
+        if (you) map.setView([you.lat, you.lng], 17)
+      },
+      { enableHighAccuracy: true, timeout: 10000 },
+    )
   }
 
   return (
