@@ -1,0 +1,188 @@
+import pushpakPassImg from '../../assets/bus-pass/pushpak-pass.png'
+import t24PassImg from '../../assets/bus-pass/t24-pass.png'
+import ordinaryPassImg from '../../assets/bus-pass/ordinary-pass.png'
+import metroExpressPassImg from '../../assets/bus-pass/metro-express-pass.png'
+import metroDeluxePassImg from '../../assets/bus-pass/metro-deluxe-pass.png'
+import greenMetroAcPassImg from '../../assets/bus-pass/green-metro-ac-pass.png'
+
+export const PASS_CATALOG = {
+  t24: {
+    id: 't24',
+    name: 'T24 Pass',
+    price: '₹120',
+    priceNote: 'per pass',
+    amount: 120,
+    validity: 'Validity: 24 Hours from swipe',
+    feature: 'T24 Pass',
+    footer: 'Instant QR Generation',
+    image: t24PassImg,
+    badge: 'TRAVEL 24 HOURS',
+    scope: 'Twin Cities',
+  },
+  ordinary: {
+    id: 'ordinary',
+    name: 'Ordinary Pass',
+    price: '₹1,150',
+    priceNote: '30 Days',
+    amount: 1150,
+    validity: 'Twin Cities Urban Limits',
+    feature: 'City Ordinary Fleet Services',
+    footer: 'Accepting New Applications',
+    image: ordinaryPassImg,
+    badge: 'CITY ORDINARY',
+    scope: 'Urban Limits',
+  },
+  'metro-express': {
+    id: 'metro-express',
+    name: 'Metro Express Pass',
+    price: '₹1,300',
+    priceNote: '30 Days',
+    amount: 1300,
+    validity: 'Faster Limited-Stop Corridors',
+    feature: 'Metro Express Fleet Access',
+    footer: 'Student Concession Eligible',
+    image: metroExpressPassImg,
+    badge: 'METRO EXPRESS',
+    scope: 'City Corridors',
+  },
+  'metro-deluxe': {
+    id: 'metro-deluxe',
+    name: 'Metro Deluxe Pass',
+    price: '₹1,450',
+    priceNote: '30 Days',
+    amount: 1450,
+    validity: '2x2 High-Back Cushioned Seating',
+    feature: 'Metro Deluxe Fleet Access',
+    footer: 'Includes Sub-urban belts',
+    image: metroDeluxePassImg,
+    badge: 'METRO DELUXE',
+    scope: 'City + Sub-Urban',
+  },
+  'green-metro-ac': {
+    id: 'green-metro-ac',
+    name: 'Green Metro Luxury AC',
+    price: '₹1,900',
+    priceNote: '30 Days',
+    amount: 1900,
+    validity: 'Full AC Climate Controlled',
+    feature: 'Green Metro Luxury AC Fleet',
+    footer: 'Smart RFID Enabled',
+    image: greenMetroAcPassImg,
+    badge: 'GREEN METRO AC',
+    scope: 'City Luxury AC',
+  },
+  pushpak: {
+    id: 'pushpak',
+    name: 'Pushpak A/C Pass',
+    price: '₹2,500',
+    priceNote: '30 Days',
+    amount: 2500,
+    validity: 'Airport to City Corridors',
+    feature: 'Pushpak A/C Airport Fleet',
+    footer: 'Priority Boarding Included',
+    image: pushpakPassImg,
+    badge: 'EXPRESS AIRPORT LINER',
+    scope: 'City & Airport',
+  },
+}
+
+export const MY_PASSES = [
+  {
+    id: 'pass-pushpak-1',
+    typeId: 'pushpak',
+    ticketNo: 'TK07333137',
+    passIdNo: 'ID2617345790',
+    holderName: 'Krishna Pandey',
+    mobile: '9901123456',
+    age: 20,
+    gender: 'Male',
+    address: 'Hyderabad',
+    status: 'active',
+    validFrom: '01-JUL-2026',
+    validTo: '30-JUN-2027',
+    rfid: '•••• 4092',
+    issuedOn: '31-Jul-2026',
+    renewPrice: 5290,
+    idLabel: 'ANNUAL ID',
+  },
+  {
+    id: 'pass-t24-1',
+    typeId: 't24',
+    ticketNo: 'TK07333198',
+    passIdNo: 'ID2617345801',
+    holderName: 'Krishna Pandey',
+    mobile: '9901123456',
+    age: 20,
+    gender: 'Male',
+    address: 'Hyderabad',
+    status: 'active',
+    validFrom: '02-AUG-2026',
+    validTo: '03-AUG-2026',
+    rfid: '•••• 8841',
+    issuedOn: '02-Aug-2026',
+    renewPrice: 120,
+    idLabel: 'DAY PASS',
+  },
+  {
+    id: 'pass-ordinary-1',
+    typeId: 'ordinary',
+    ticketNo: 'TK07299011',
+    passIdNo: 'ID2617345122',
+    holderName: 'Krishna Pandey',
+    mobile: '9901123456',
+    age: 20,
+    gender: 'Male',
+    address: 'Hyderabad',
+    status: 'expired',
+    validFrom: '01-JAN-2026',
+    validTo: '31-JAN-2026',
+    rfid: '•••• 2210',
+    issuedOn: '01-Jan-2026',
+    renewPrice: 1200,
+    idLabel: 'MONTHLY ID',
+    expiredDaysAgo: 2,
+  },
+]
+
+export const USAGE_HISTORY = [
+  {
+    id: 'u1',
+    date: '02 Aug 2026',
+    time: '08:14 AM',
+    route: 'Pushpak · RGIA → Secunderabad',
+    busNo: 'TS09UB4521',
+    status: 'success',
+  },
+  {
+    id: 'u2',
+    date: '01 Aug 2026',
+    time: '07:42 PM',
+    route: 'Pushpak · Secunderabad → RGIA',
+    busNo: 'TS09UB3310',
+    status: 'success',
+  },
+  {
+    id: 'u3',
+    date: '31 Jul 2026',
+    time: '06:05 PM',
+    route: 'Metro Express · Kukatpally → Ameerpet',
+    busNo: 'TS07UB1188',
+    status: 'success',
+  },
+  {
+    id: 'u4',
+    date: '30 Jul 2026',
+    time: '09:20 AM',
+    route: 'City Ordinary · Uppal → Koti',
+    busNo: 'TS09UB9022',
+    status: 'failed',
+  },
+]
+
+export function getPassType(typeId) {
+  return PASS_CATALOG[typeId] || PASS_CATALOG.pushpak
+}
+
+export function getMyPass(passId) {
+  return MY_PASSES.find((p) => p.id === passId) || MY_PASSES[0]
+}

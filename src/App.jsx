@@ -88,10 +88,63 @@ const BusSummaryPage = lazy(() =>
 const BusTicketPage = lazy(() =>
   import('./features/busRoutes/JourneyTicketPage').then((m) => ({ default: m.JourneyTicketPage })),
 )
+const BusPassDetailsPage = lazy(() =>
+  import('./features/busPass/PassDetailsPage').then((m) => ({ default: m.PassDetailsPage })),
+)
+const BusPassTypesPage = lazy(() =>
+  import('./features/busPass/PassTypesPage').then((m) => ({ default: m.PassTypesPage })),
+)
+const BusPassApplyPage = lazy(() =>
+  import('./features/busPass/PassApplyPage').then((m) => ({ default: m.PassApplyPage })),
+)
+const BusPassPaymentPage = lazy(() =>
+  import('./features/busPass/PassPaymentPage').then((m) => ({ default: m.PassPaymentPage })),
+)
+const BusPassSuccessPage = lazy(() =>
+  import('./features/busPass/PassSuccessPage').then((m) => ({ default: m.PassSuccessPage })),
+)
+const BusPassMyPassesPage = lazy(() =>
+  import('./features/busPass/MyPassesPage').then((m) => ({ default: m.MyPassesPage })),
+)
+const BusPassHistoryPage = lazy(() =>
+  import('./features/busPass/PassHistoryPage').then((m) => ({ default: m.PassHistoryPage })),
+)
+const BusPassCardPage = lazy(() =>
+  import('./features/busPass/PassCardPage').then((m) => ({ default: m.PassCardPage })),
+)
+const WalkerPassTypesPage = lazy(() =>
+  import('./features/walkerPass/WalkerPassTypesPage').then((m) => ({
+    default: m.WalkerPassTypesPage,
+  })),
+)
+const WalkerPassDetailsPage = lazy(() =>
+  import('./features/walkerPass/WalkerPassDetailsPage').then((m) => ({
+    default: m.WalkerPassDetailsPage,
+  })),
+)
+const WalkerPassApplyPage = lazy(() =>
+  import('./features/walkerPass/WalkerPassApplyPage').then((m) => ({
+    default: m.WalkerPassApplyPage,
+  })),
+)
+const WalkerPassSuccessPage = lazy(() =>
+  import('./features/walkerPass/WalkerPassSuccessPage').then((m) => ({
+    default: m.WalkerPassSuccessPage,
+  })),
+)
 
 function RouteFallback() {
   const path = useLocation().pathname
   if (path.startsWith('/bookings')) return <BookingsSkeleton />
+  if (path.startsWith('/bus-pass') || path.startsWith('/walker-pass')) {
+    return (
+      <div
+        style={{ minHeight: '100%', background: '#f1f1f1' }}
+        role="status"
+        aria-label="Loading"
+      />
+    )
+  }
   if (path.startsWith('/ride')) {
     return (
       <div
@@ -283,6 +336,18 @@ export default function App() {
                     <Route path="/livebus/route" element={<BusRoutePage />} />
                     <Route path="/livebus/summary" element={<BusSummaryPage />} />
                     <Route path="/livebus/ticket" element={<BusTicketPage />} />
+                    <Route path="/bus-pass" element={<BusPassTypesPage />} />
+                    <Route path="/bus-pass/details" element={<BusPassDetailsPage />} />
+                    <Route path="/bus-pass/apply" element={<BusPassApplyPage />} />
+                    <Route path="/bus-pass/payment" element={<BusPassPaymentPage />} />
+                    <Route path="/bus-pass/success" element={<BusPassSuccessPage />} />
+                    <Route path="/bus-pass/my-passes" element={<BusPassMyPassesPage />} />
+                    <Route path="/bus-pass/history" element={<BusPassHistoryPage />} />
+                    <Route path="/bus-pass/card" element={<BusPassCardPage />} />
+                    <Route path="/walker-pass" element={<WalkerPassTypesPage />} />
+                    <Route path="/walker-pass/details" element={<WalkerPassDetailsPage />} />
+                    <Route path="/walker-pass/apply" element={<WalkerPassApplyPage />} />
+                    <Route path="/walker-pass/success" element={<WalkerPassSuccessPage />} />
                     <Route path="/bus/summary" element={<BusTicketSummaryPage />} />
                     <Route path="/success" element={<SuccessPage />} />
                     <Route path="/gotohome" element={<GoToHomePage />} />

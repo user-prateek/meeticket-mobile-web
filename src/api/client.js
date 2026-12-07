@@ -119,6 +119,7 @@ export async function PostRequest(
       signal,
     })
   } catch (error) {
+    if (error?.name === 'AbortError') throw error
     const err = new Error(
       error?.message?.includes('Failed to fetch')
         ? 'Network error — check CORS or API availability'
@@ -138,6 +139,10 @@ export async function PostRequest(
 
   if (!response.ok) {
     const apiMessage = readApiErrorMessage(data)
+    const missing =
+      data && typeof data === 'object' && data.data?.missingFields
+        ? ` — ${JSON.stringify(data.data.missingFields)}`
+        : ''
     const validation =
       data && typeof data === 'object' && data.errors
         ? ` — ${JSON.stringify(data.errors)}`
@@ -145,8 +150,10 @@ export async function PostRequest(
     const message =
       apiMessage ||
       text?.slice(0, 200) ||
-      `Request failed (${response.status})`
-    const err = new Error(`${message}${validation}`)
+      (response.status === 400 && !text
+        ? 'Bad request (empty body — often caused by an unexpected Authorization header)'
+        : `Request failed (${response.status})`)
+    const err = new Error(`${message}${missing}${validation}`)
     err.status = response.status
     err.body = data
     throw err

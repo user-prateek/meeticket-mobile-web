@@ -43,9 +43,17 @@ function notifyParent(eventName, data) {
 }
 
 /**
- * Invoke Paytm CheckoutJS using pg/initiate `pgdata` fields.
+ * Invoke Paytm CheckoutJS using initiate `pgdata` fields.
+ * Optional `onMerchant(eventName, data)` for same-window flows (Bus Pass Web).
  */
-export async function invokePaytmCheckout({ orderId, txnToken, amount, checkoutJsUrl }) {
+export async function invokePaytmCheckout({
+  orderId,
+  txnToken,
+  amount,
+  checkoutJsUrl,
+  tokenType = 'TXN_TOKEN',
+  onMerchant,
+}) {
   if (!orderId || !txnToken || amount == null || !checkoutJsUrl) {
     throw new Error('Paytm checkout is missing orderId, txnToken, amount, or checkoutJsUrl')
   }
@@ -62,11 +70,16 @@ export async function invokePaytmCheckout({ orderId, txnToken, amount, checkoutJ
     data: {
       orderId: String(orderId),
       token: String(txnToken),
-      tokenType: 'TXN_TOKEN',
+      tokenType: String(tokenType || 'TXN_TOKEN'),
       amount: String(amount),
     },
     handler: {
       notifyMerchant(eventName, data) {
+        try {
+          onMerchant?.(eventName, data)
+        } catch {
+          /* merchant handler errors must not break CheckoutJS */
+        }
         notifyParent(eventName, data)
       },
     },

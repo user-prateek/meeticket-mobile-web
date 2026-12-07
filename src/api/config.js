@@ -68,6 +68,29 @@ export const qrBaseUrl = import.meta.env.DEV && qrDirectBaseUrl ? '/qr-api' : qr
 export const qrApiKey = import.meta.env.VITE_QR_API_KEY || ''
 export const helplineNumber = String(import.meta.env.VITE_HELPLINE_NUMBER || '').trim()
 
+/**
+ * TGSRTC Bus Pass API host.
+ * Set VITE_BUS_PASS_BASE_URL — no trailing slash.
+ * Dev: `/bus-pass-api` → Vite proxy → VITE_BUS_PASS_BASE_URL (CORS).
+ */
+const busPassDirectBaseUrl = envUrl(import.meta.env.VITE_BUS_PASS_BASE_URL)
+export const busPassBaseUrl =
+  import.meta.env.DEV && busPassDirectBaseUrl ? '/bus-pass-api' : busPassDirectBaseUrl
+/** Hyderabad district — hardcoded for city Bus Pass list. */
+export const busPassDistrictId = Number(import.meta.env.VITE_BUS_PASS_DIST_ID || 16) || 16
+
+/**
+ * Park booking / Walker’s Pass API host (`…/parkapiv2/api`).
+ * Dev: `/park-api` → Vite proxy → VITE_PARK_API_BASE_URL (CORS).
+ */
+const parkApiDirectBaseUrl = envUrl(import.meta.env.VITE_PARK_API_BASE_URL)
+export const parkApiBaseUrl =
+  import.meta.env.DEV && parkApiDirectBaseUrl ? '/park-api' : parkApiDirectBaseUrl
+/** Default park for `/walker-pass` when `?parkId=` is omitted. */
+export const walkerPassDefaultParkId = String(
+  import.meta.env.VITE_WALKER_PASS_PARK_ID || '8299dd9c-69a9-4aec-9b53-9df297e375c6',
+).trim()
+
 /** GET endpoints end with `?`. POST endpoints do not.
  * Metro + TGSRTC journey also send `use_live_distance=true` and
  * `live_distance_provider=google|osrm` from `VITE_MAP_PROVIDER` (see journey.js).
@@ -85,4 +108,69 @@ export const urls = {
   refexSearch: refexApiRoot ? `${refexApiRoot}/search` : '',
   refexPayment: refexApiRoot ? `${refexApiRoot}/payment` : '',
   qrGenerate: qrBaseUrl ? `${qrBaseUrl}/qr/generate/v2` : '',
+  busPassTypesByDistrict: busPassBaseUrl
+    ? `${busPassBaseUrl}/v1/API/GetPassTypesByDistrict?`
+    : '',
+  busPassDescriptions: busPassBaseUrl
+    ? `${busPassBaseUrl}/v1/BusPassType/GetAllPassDescriptions?`
+    : '',
+  busPassAmount: busPassBaseUrl ? `${busPassBaseUrl}/v1/API/GetPassAmount?` : '',
+  busPassEligibility: busPassBaseUrl
+    ? `${busPassBaseUrl}/v1/API/CheckPassTypeEligibility`
+    : '',
+  busPassAesKey: busPassBaseUrl ? `${busPassBaseUrl}/v1/API/GetAesKey` : '',
+  // Direct host (no /bus-pass-api proxy) — CGGWeb initiate needs absolute URL in browser.
+  busPassInitiatePayment: busPassDirectBaseUrl
+    ? `${busPassDirectBaseUrl}/v1/RTCDashboard/IntiateTransactionforCardCGGWeb`
+    : '',
+  busPassOrderStatusWeb: busPassBaseUrl
+    ? `${busPassBaseUrl}/v1/RTCDashboard/OrderStatusCallWeb`
+    : '',
+  busPassSaveCardPaymentWeb: busPassBaseUrl
+    ? `${busPassBaseUrl}/v1/RTCDashboard/SaveCardPaymentTransactionsWeb`
+    : '',
+  busPassInsertGeneral: busPassBaseUrl
+    ? `${busPassBaseUrl}/v1/API/InsertGeneralPassData`
+    : '',
+  busPassRenewalInitiate: busPassBaseUrl
+    ? `${busPassBaseUrl}/v1/API/RenewalInitiate`
+    : '',
+  busPassRenewalAmount: busPassBaseUrl
+    ? `${busPassBaseUrl}/v1/API/GetRenewalPassAmount?`
+    : '',
+  busPassUserHistoryNew: busPassBaseUrl
+    ? `${busPassBaseUrl}/v1/API/GetUserHistoryNewCGG`
+    : '',
+  busPassUserHistory: busPassBaseUrl
+    ? `${busPassBaseUrl}/v1/API/GetUserHistoryCGG`
+    : '',
+  busPassUserSummary: busPassBaseUrl
+    ? `${busPassBaseUrl}/v1/API/GetUserPassSummary`
+    : '',
+  busPassTicketDetailsForWeb: busPassBaseUrl
+    ? `${busPassBaseUrl}/v1/API/GetTicketDetailsForWeb?`
+    : '',
+  busPassTicketAndPassById: busPassBaseUrl
+    ? `${busPassBaseUrl}/v1/API/GetTicketAndPassDetailsById?`
+    : '',
+  busPassViewTicket: busPassBaseUrl ? `${busPassBaseUrl}/v1/API/ViewTicket?` : '',
+  busPassDetailsByPassId: busPassBaseUrl
+    ? `${busPassBaseUrl}/v1/API/GetPassDetailsByPassId?`
+    : '',
+  walkerPassLocations: parkApiBaseUrl
+    ? `${parkApiBaseUrl}/Master/GetPassLocationMasters?`
+    : '',
+  walkerPassAddUser: parkApiBaseUrl
+    ? `${parkApiBaseUrl}/Transaction/AddPassUserDetails`
+    : '',
+  walkerPassInitiatePayment: parkApiBaseUrl
+    ? `${parkApiBaseUrl}/v2/PaymentTransaction/IntiateTransactionforCard`
+    : '',
+  walkerPassOrderStatus: parkApiBaseUrl
+    ? `${parkApiBaseUrl}/v3/PaymentTransaction/OrderStatusCall`
+    : '',
+  walkerPassView: parkApiBaseUrl ? `${parkApiBaseUrl}/WalkersPass/ViewPass` : '',
+  walkerPassHistory: parkApiBaseUrl
+    ? `${parkApiBaseUrl}/WalkersPass/GetParkPassesHistory`
+    : '',
 }

@@ -1,0 +1,99 @@
+.bp-pay {
+  --bp-navy: #060496;
+  --bp-muted: #666;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: #f1f1f1;
+  color: #1a1a1a;
+}
+
+.bp-pay__header {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: 40px 1fr 40px;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  background: #fff;
+  border-bottom: 1px solid #e8e8e8;
+}
+
+.bp-pay__back {
+  margin: 0;
+  padding: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--bp-navy);
+}
+
+.bp-pay__title {
+  margin: 0;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.bp-pay__logo {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  justify-self: end;
+}
+
+.bp-pay__body {
+  flex: 1;
+  padding: 24px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.bp-pay__order {
+  margin: 0;
+  font-size: 12px;
+  color: var(--bp-muted);
+  word-break: break-all;
+}
+
+.bp-pay__pass {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.bp-pay__amount {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--bp-navy);
+}
+
+.bp-pay__status {
+  margin: 16px 0 0;
+  font-size: 14px;
+  color: var(--bp-muted);
+}
+
+.bp-pay__error {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: #8a3b12;
+  font-size: 14px;
+}
+
+.bp-pay__retry {
+  margin: 0;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--bp-navy);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}

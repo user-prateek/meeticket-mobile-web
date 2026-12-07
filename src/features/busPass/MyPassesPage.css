@@ -1,0 +1,183 @@
+.bp-mine {
+  --bp-page: #f1f1f1;
+  --bp-navy: #060496;
+  --bp-green: #37b391;
+  --bp-text: #1a1a1a;
+  --bp-muted: #666666;
+
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--bp-page);
+  color: var(--bp-text);
+}
+
+.bp-mine__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  min-height: 56px;
+  padding: 8px 16px;
+  background: #fff;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+}
+
+.bp-mine__back {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--bp-navy);
+}
+
+.bp-mine__title {
+  margin: 0;
+  flex: 1;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--bp-navy);
+}
+
+.bp-mine__logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  object-fit: cover;
+}
+
+.bp-mine__tabs {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 12px 16px 0;
+}
+
+.bp-mine__tabs button {
+  flex: 1;
+  min-height: 40px;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--bp-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bp-mine__tabs button.is-active {
+  background: var(--bp-navy);
+  color: #fff;
+}
+
+.bp-mine__retry {
+  margin-top: 10px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--bp-navy);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.bp-mine__list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 16px calc(24px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bp-mine__empty {
+  margin: 24px 0;
+  text-align: center;
+  color: var(--bp-muted);
+  font-size: 14px;
+}
+
+.bp-mine__card {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid #ececec;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(20, 30, 50, 0.06);
+  text-align: left;
+  color: inherit;
+}
+
+.bp-mine__card:active {
+  background: #fafafa;
+}
+
+.bp-mine__thumb {
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: #0d0d0d;
+}
+
+.bp-mine__copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.bp-mine__row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bp-mine__row h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--bp-navy);
+}
+
+.bp-mine__status {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.bp-mine__status.is-active {
+  background: rgba(55, 179, 145, 0.15);
+  color: #1f7a5c;
+}
+
+.bp-mine__status.is-expired {
+  background: rgba(0, 0, 0, 0.08);
+  color: #666;
+}
+
+.bp-mine__ticket {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--bp-muted);
+}
+
+.bp-mine__dates {
+  margin: 6px 0 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: #3a3a3a;
+}
