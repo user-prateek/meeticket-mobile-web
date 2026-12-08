@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { useAtomValue, useSetAtom } from 'jotai'
+import {
+  confirmExhibitionBooking,
+  fetchExhibitionPgStatus,
+  isExhibitionOrderId,
+} from '../api/exhibition'
 import { acknowledgePgCallback, getOrderId } from '../api/orders'
 import { PaymentRedirectScreen } from '../components/PaymentRedirectScreen'
 import { useAppNavigate } from '../hooks/useAppNavigate'
@@ -32,6 +37,8 @@ export function PaymentCallbackPage() {
   const orderId = params.get('order_id') || params.get('orderId') || getOrderId(storedOrder)
   const journeyId = params.get('id') || storedOrder?.journeyId
   const journey = useJourneyOptionById(journeyId)
+  const exhibitionFlow =
+    storedOrder?.flow === 'exhibition' || isExhibitionOrderId(orderId)
 
   const navigatedRef = useRef(false)
   const notifiedRef = useRef(false)
@@ -55,6 +62,18 @@ export function PaymentCallbackPage() {
       navigatedRef.current = true
 
       const resolvedOrderId = getOrderId(storedOrder) ?? pgStatus?.order_id ?? orderId
+      if (storedOrder?.flow === 'exhibition' || isExhibitionOrderId(resolvedOrderId)) {
+        const bookingId = String(pgStatus?.booking_id || pgStatus?.bookingId || '').trim()
+        confirmExhibitionBooking(resolvedOrderId, {
+          bookingId: bookingId || resolvedOrderId,
+          booking_id: bookingId || undefined,
+          status: 'VALID',
+        })
+        navigate(`/exhibition/success?order=${encodeURIComponent(resolvedOrderId || '')}`, {
+          replace: true,
+        })
+        return
+      }
       navigate(
         buildSuccessPath({
           orderId: resolvedOrderId,
@@ -72,6 +91,10 @@ export function PaymentCallbackPage() {
       navigatedRef.current = true
       setOrder({ ...storedOrder, pgStatus })
       const failedOrderId = getOrderId(storedOrder) ?? pgStatus?.order_id ?? orderId
+      if (storedOrder?.flow === 'exhibition' || isExhibitionOrderId(failedOrderId)) {
+        navigate('/payment/failed?flow=exhibition', { replace: true })
+        return
+      }
       if (loadBusTicketByOrder(failedOrderId)) {
         navigate('/payment/failed?flow=bus', { replace: true })
         return
@@ -91,6 +114,7 @@ export function PaymentCallbackPage() {
   usePgStatusPolling(orderId, {
     enabled: Boolean(orderId),
     intervalMs: PG_STATUS_POLL_MS,
+    fetchStatus: exhibitionFlow ? fetchExhibitionPgStatus : undefined,
     onUpdate: onPgUpdate,
     onPaymentFailed: goToFailed,
     onPaymentSuccess: goToSuccess,

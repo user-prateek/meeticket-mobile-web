@@ -22,6 +22,8 @@ export function usePgStatusPolling(
   {
     enabled = true,
     intervalMs = PG_STATUS_POLL_MS,
+    /** Override status fetcher (e.g. exhibition `/api/exhibition/orders/…/pg/status`). */
+    fetchStatus = fetchOrderPgStatus,
     onUpdate,
     onPaymentFailed,
     onPaymentSuccess,
@@ -36,6 +38,7 @@ export function usePgStatusPolling(
   const timeoutRef = useRef(null)
   const runIdRef = useRef(0)
   const intervalMsRef = useRef(intervalMs)
+  const fetchStatusRef = useRef(fetchStatus)
   const callbacksRef = useRef({
     onUpdate,
     onPaymentFailed,
@@ -46,6 +49,7 @@ export function usePgStatusPolling(
   })
 
   intervalMsRef.current = intervalMs
+  fetchStatusRef.current = fetchStatus
   callbacksRef.current = {
     onUpdate,
     onPaymentFailed,
@@ -96,7 +100,7 @@ export function usePgStatusPolling(
       } = callbacksRef.current
 
       try {
-        const pgStatus = await fetchOrderPgStatus(orderId)
+        const pgStatus = await fetchStatusRef.current(orderId)
         if (stoppedRef.current || runId !== runIdRef.current) return
 
         handleUpdate?.(pgStatus)

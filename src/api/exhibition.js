@@ -1,0 +1,423 @@
+import { exhibitionTicketPrice, ordersApiKey, urls } from './config'
+import { GetRequest, PostRequest } from './client'
+import {
+  getOrderId,
+  isPgPaymentFailed,
+  normalizePgInitiateResponse,
+  normalizePgStatusResponse,
+} from './orders'
+import { dedupeInFlight } from '../lib/dedupeRequest'
+import { MAP_NATIVE_INTERCEPT } from '../lib/mapGuide'
+
+const STORE_KEY = 'mt:exhibition:bookings'
+export const EXHIBITION_MAX_TICKETS = 10
+
+/** Static event info shown on the booking + ticket screens. */
+export const EXHIBITION = {
+  name: '85th All India Industrial Exhibition 2026',
+  shortName: 'Exhibition Ticket',
+  venue: 'Exhibition Grounds, Nampally',
+  area: 'Nampally',
+  address: 'Mukarram Jahi Rd, Hyderabad 500001',
+  gst: '36AAATE1345E1Z6',
+  /** Destination for Map Direction — Google Maps route from user location. */
+  lat: 17.3869,
+  lng: 78.4701,
+  notes: [
+    'Exhibition open daily from 4:00 PM to 10:30 PM.',
+    'Ticket valid for current day entry only.',
+    'Entry subject to security clearance.',
+  ],
+  ticketPrice: exhibitionTicketPrice,
+}
+
+export function exhibitionTotals({ tickets = 0 } = {}) {
+  const n = Math.max(0, Number(tickets) || 0)
+  return { tickets: n, amount: n * EXHIBITION.ticketPrice }
+}
+
+/** Ticket count for a stored booking (older bookings stored adults + children). */
+export function bookingTicketCount(booking) {
+  if (!booking) return 0
+  const n = Number(booking.tickets)
+  if (Number.isFinite(n) && n > 0) return n
+  return (Number(booking.adults) || 0) + (Number(booking.children) || 0)
+}
+
+export function ticketsLabel(count) {
+  return `${count} Ticket${count === 1 ? '' : 's'}`
+}
+
+export function formatInr(amount) {
+  return `₹${Number(amount || 0).toLocaleString('en-IN')}`
+}
+
+/**
+ * `booked_at` like "2026-12-08 11:46:40" or ISO → "08-12-2026" for “Valid for …”.
+ */
+export function formatExhibitionValidDate(bookedAt) {
+  const raw = String(bookedAt || '').trim()
+  if (!raw) return ''
+  const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (m) return `${m[3]}-${m[2]}-${m[1]}`
+  const d = new Date(raw)
+  if (Number.isNaN(d.getTime())) return ''
+  const dd = String(d.getDate()).padStart(2, '0')
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  const yyyy = d.getFullYear()
+  return `${dd}-${mm}-${yyyy}`
+}
+
+/**
+ * Map Direction — Google Maps /dir with destination only (no origin).
+ * Maps uses the user’s current location as the start. Same `mt_native=1`
+ * WebView intercept flag as journey Map Guide.
+ */
+export function openExhibitionMapDirections() {
+  const params = new URLSearchParams({
+    api: '1',
+    destination: `${EXHIBITION.lat},${EXHIBITION.lng}`,
+    travelmode: 'driving',
+  })
+  if (EXHIBITION.venue) params.set('destination_name', EXHIBITION.venue)
+  params.set(MAP_NATIVE_INTERCEPT, '1')
+
+  const url = `https://www.google.com/maps/dir/?${params.toString()}`
+  if (import.meta.env.DEV) console.info('[exhibition] map directions', url)
+  window.open(url, '_blank', 'noopener,noreferrer')
+  return true
+}
+
+function exhibitionAuthHeaders() {
+  if (!ordersApiKey) {
+    throw new Error('Missing VITE_ORDERS_API_KEY')
+  }
+  return { 'X-API-Key': ordersApiKey }
+}
+
+function paiseToInr(paise) {
+  const n = Number(paise)
+  if (!Number.isFinite(n) || n < 0) return null
+  return n / 100
+}
+
+function readStore() {
+  if (typeof localStorage === 'undefined') return {}
+  try {
+    const parsed = JSON.parse(localStorage.getItem(STORE_KEY) || '{}')
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+function writeStore(store) {
+  if (typeof localStorage === 'undefined') return
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(store))
+  } catch {
+    /* storage full / blocked */
+  }
+}
+
+function saveBooking(booking) {
+  const store = readStore()
+  store[booking.bookingId] = booking
+  writeStore(store)
+  return booking
+}
+
+/**
+ * Normalize create-order / detail / status payloads into the success-page booking shape.
+ * Detail API: GET /api/exhibition/orders/{orderId}
+ *   { order_id, booking_id, tickets, amount_paise, pg_status, status: VALID, … }
+ */
+function normalizeExhibitionOrder(raw, fallback = {}) {
+  const nested = raw?.data && typeof raw.data === 'object' ? raw.data : raw?.response || raw || {}
+  const orderId = String(
+    nested.order_id || nested.orderId || fallback.orderId || fallback.order_id || '',
+  ).trim()
+  const bookingId = String(
+    nested.booking_id || nested.bookingId || nested.BookingId || fallback.bookingId || '',
+  ).trim()
+  if (!orderId && !bookingId) return null
+
+  const tickets =
+    Number(nested.tickets ?? fallback.tickets) || Number(fallback.tickets) || 0
+  const amountPaise = Number(nested.amount_paise ?? nested.amountPaise)
+  const amountFromPaise = paiseToInr(amountPaise)
+  const amount =
+    amountFromPaise != null
+      ? amountFromPaise
+      : Number(nested.amount ?? fallback.amount) || exhibitionTotals({ tickets }).amount
+
+  const ticketStatus = String(nested.status || fallback.status || 'PENDING').toUpperCase()
+  const displayId = bookingId || orderId
+
+  return {
+    ...fallback,
+    order_id: orderId || displayId,
+    orderId: orderId || displayId,
+    bookingId: displayId,
+    booking_id: bookingId || null,
+    event_code: nested.event_code || nested.eventCode || fallback.event_code || null,
+    mobile: nested.mobile != null ? String(nested.mobile) : fallback.mobile,
+    tickets,
+    amount_paise: Number.isFinite(amountPaise) ? amountPaise : Math.round(amount * 100),
+    amount,
+    pg_status: nested.pg_status ?? nested.pgStatus ?? fallback.pg_status ?? null,
+    booked_at: nested.booked_at ?? nested.bookedAt ?? fallback.booked_at ?? null,
+    expires_at: nested.expires_at ?? nested.expiresAt ?? fallback.expires_at ?? null,
+    used_at: nested.used_at ?? nested.usedAt ?? fallback.used_at ?? null,
+    qrValue: String(
+      nested.qr || nested.qrCode || nested.qrData || fallback.qrValue || displayId,
+    ),
+    status: ticketStatus,
+    venue: fallback.venue || EXHIBITION.venue,
+  }
+}
+
+/** Dummy confirmed booking for `/exhibition/success?preview=1` (design review). */
+export const EXHIBITION_PREVIEW_BOOKING = {
+  orderId: 'EXH-PREVIEW',
+  bookingId: '1137238',
+  mobile: '9901123456',
+  tickets: 1,
+  amount: 50,
+  venue: EXHIBITION.venue,
+  qrValue: '1137238',
+  status: 'VALID',
+  booked_at: '2026-12-08 11:46:40',
+  createdAt: 0,
+}
+
+export function exhibitionOrderDetailUrl(orderId) {
+  const id = getOrderId({ order_id: orderId, orderId }) ?? orderId
+  if (!urls.exhibitionOrders || !id) return ''
+  return `${urls.exhibitionOrders}/${encodeURIComponent(id)}`
+}
+
+export function exhibitionOrderPgInitiateUrl(orderId) {
+  const id = getOrderId({ order_id: orderId, orderId }) ?? orderId
+  if (!urls.exhibitionOrders || !id) return ''
+  return `${urls.exhibitionOrders}/${encodeURIComponent(id)}/pg/initiate`
+}
+
+export function exhibitionOrderPgStatusUrl(orderId) {
+  const id = getOrderId({ order_id: orderId, orderId }) ?? orderId
+  if (!urls.exhibitionOrders || !id) return ''
+  return `${urls.exhibitionOrders}/${encodeURIComponent(id)}/pg/status`
+}
+
+/**
+ * Create an exhibition entry order.
+ * Live: POST {VITE_ORDERS_BASE_URL}/api/exhibition/orders
+ *   body: { mobile, tickets, user_id }
+ *   → { order_id, tickets, amount_paise }
+ * Mock fallback when orders URL is unconfigured.
+ */
+export async function createExhibitionOrder(
+  { mobile, tickets, userId },
+  { signal } = {},
+) {
+  const totals = exhibitionTotals({ tickets })
+  const base = {
+    mobile: String(mobile || '').trim(),
+    userId: String(userId || '').trim(),
+    tickets: totals.tickets,
+    amount: totals.amount,
+    venue: EXHIBITION.venue,
+    createdAt: Date.now(),
+    status: 'PENDING',
+  }
+
+  if (!base.userId) {
+    throw new Error('Missing user_id — open Exhibition with ?user_id=…&mobile=…&src=…')
+  }
+  if (!/^\d{10}$/.test(base.mobile.replace(/\D/g, '').slice(-10))) {
+    throw new Error('Missing mobile — open Exhibition with ?user_id=…&mobile=…&src=…')
+  }
+
+  if (urls.exhibitionOrders) {
+    const data = await PostRequest(
+      urls.exhibitionOrders,
+      {
+        mobile: base.mobile.replace(/\D/g, '').slice(-10),
+        tickets: base.tickets,
+        user_id: base.userId,
+      },
+      { signal, headers: exhibitionAuthHeaders() },
+    )
+    const order = normalizeExhibitionOrder(data, base)
+    if (!order) throw new Error('Order failed — no order_id returned')
+    saveBooking({
+      ...order,
+      bookingId: order.orderId,
+      mobile: base.mobile.replace(/\D/g, '').slice(-10),
+      userId: base.userId,
+      venue: EXHIBITION.venue,
+      createdAt: base.createdAt,
+    })
+    return order
+  }
+
+  // Mock fallback: EXH- order id, instantly confirmed (no Paytm).
+  const orderId = `EXH-MOCK-${String(1000000 + Math.floor(Math.random() * 9000000))}`
+  const order = normalizeExhibitionOrder(
+    { order_id: orderId, tickets: base.tickets, amount_paise: Math.round(base.amount * 100) },
+    { ...base, status: 'CONFIRMED', qrValue: orderId },
+  )
+  saveBooking({
+    ...order,
+    bookingId: orderId,
+    mobile: base.mobile.replace(/\D/g, '').slice(-10),
+    userId: base.userId,
+    venue: EXHIBITION.venue,
+    createdAt: base.createdAt,
+    status: 'CONFIRMED',
+  })
+  return { ...order, mockConfirmed: true }
+}
+
+/**
+ * POST /api/exhibition/orders/{orderId}/pg/initiate — Paytm JS Checkout (main MID).
+ * Response shape matches journey: { success, pgdata: { order_id, mid, txnToken, amount, checkoutJsUrl } }.
+ */
+export async function initiateExhibitionPg(orderId, { signal } = {}) {
+  const url = exhibitionOrderPgInitiateUrl(orderId)
+  if (!url) throw new Error('Exhibition orders API URL is not configured')
+
+  const resolvedOrderId = getOrderId({ order_id: orderId, orderId }) ?? orderId
+
+  if (import.meta.env.DEV) {
+    console.info('[exhibition] POST', url, { orderId: resolvedOrderId, headers: ['X-API-Key'] })
+  }
+
+  const data = await PostRequest(url, null, {
+    signal,
+    noBody: true,
+    headers: exhibitionAuthHeaders(),
+  })
+
+  return normalizePgInitiateResponse(data, { orderId: resolvedOrderId })
+}
+
+/**
+ * POST /api/exhibition/orders/{orderId}/pg/status — verify payment / issue booking id.
+ * Poll while `ispolling` is true. `booking_id` is issued once payment succeeds.
+ */
+export async function fetchExhibitionPgStatus(orderId, { signal } = {}) {
+  const url = exhibitionOrderPgStatusUrl(orderId)
+  if (!url) throw new Error('Exhibition orders API URL is not configured')
+
+  const resolvedOrderId = getOrderId({ order_id: orderId, orderId }) ?? orderId
+
+  return dedupeInFlight(`exhibition-pg-status:${resolvedOrderId}`, async () => {
+    if (import.meta.env.DEV) {
+      console.info('[exhibition] POST', url, { orderId: resolvedOrderId, headers: ['X-API-Key'] })
+    }
+
+    const data = await PostRequest(url, null, {
+      signal,
+      noBody: true,
+      headers: exhibitionAuthHeaders(),
+    })
+
+    const normalized = normalizePgStatusResponse(data, { orderId: resolvedOrderId })
+    const bookingId = String(data?.booking_id || data?.bookingId || '').trim()
+
+    // API issues booking_id once payment succeeds — treat as TXN_SUCCESS for shared poll helpers.
+    if (bookingId && !isPgPaymentFailed(normalized)) {
+      const booking = normalizeExhibitionOrder(data, {
+        orderId: resolvedOrderId,
+        status: 'VALID',
+      })
+      if (booking) saveBooking(booking)
+
+      return {
+        ...normalized,
+        ...data,
+        booking_id: bookingId,
+        bookingId,
+        pg_status: 'TXN_SUCCESS',
+        pgStatus: 'TXN_SUCCESS',
+      }
+    }
+
+    return {
+      ...normalized,
+      ...data,
+      booking_id: bookingId || null,
+    }
+  })
+}
+
+/** Create exhibition order then POST …/pg/initiate — Paytm iframe uses same pgdata as journey. */
+export async function createExhibitionOrderAndInitiatePg(input, { signal } = {}) {
+  const order = await createExhibitionOrder(input, { signal })
+  if (order.mockConfirmed) {
+    return { ...order, pgInitiate: null, payAtPickupOnly: false, flow: 'exhibition' }
+  }
+  const pgInitiate = await initiateExhibitionPg(getOrderId(order), { signal })
+  return { ...order, pgInitiate, flow: 'exhibition' }
+}
+
+/** @deprecated Prefer createExhibitionOrderAndInitiatePg — kept for older call sites. */
+export async function bookExhibitionTickets(input, options) {
+  return createExhibitionOrderAndInitiatePg(input, options)
+}
+
+export function isExhibitionOrderId(orderId) {
+  const id = String(orderId || '').trim().toUpperCase()
+  return id.startsWith('EXH-')
+}
+
+/** Mark a locally stored booking confirmed after Paytm success. */
+export function confirmExhibitionBooking(orderId, patch = {}) {
+  const id = String(orderId || '').trim()
+  if (!id) return null
+  const prev = readStore()[id] || { orderId: id, bookingId: id, qrValue: id }
+  const bookingId = String(patch.bookingId || patch.booking_id || prev.bookingId || id).trim()
+  return saveBooking({
+    ...prev,
+    ...patch,
+    orderId: id,
+    order_id: id,
+    bookingId,
+    booking_id: patch.booking_id || prev.booking_id || bookingId,
+    qrValue: String(patch.qrValue || bookingId),
+    status: String(patch.status || 'VALID').toUpperCase(),
+  })
+}
+
+/**
+ * GET /api/exhibition/orders/{orderId} — booking details for success / shareable `?order=` URLs.
+ * Falls back to local store if the live call fails.
+ */
+export async function fetchExhibitionOrder(orderId, { signal } = {}) {
+  const id = String(orderId || '').trim()
+  if (!id) return null
+  const local = readStore()[id] || null
+  const url = exhibitionOrderDetailUrl(id)
+
+  if (url) {
+    try {
+      if (import.meta.env.DEV) {
+        console.info('[exhibition] GET', url, { orderId: id, headers: ['X-API-Key'] })
+      }
+      const data = await GetRequest(url, {}, { signal, headers: exhibitionAuthHeaders() })
+      const booking = normalizeExhibitionOrder(data, local || { orderId: id, venue: EXHIBITION.venue })
+      if (booking) return saveBooking(booking)
+    } catch (err) {
+      if (err?.name === 'AbortError') throw err
+      if (!local) throw err
+    }
+  }
+
+  return local
+}
+
+/** @deprecated Prefer fetchExhibitionOrder — alias for success page. */
+export async function fetchExhibitionBooking(orderId, options) {
+  return fetchExhibitionOrder(orderId, options)
+}

@@ -132,11 +132,23 @@ const WalkerPassSuccessPage = lazy(() =>
     default: m.WalkerPassSuccessPage,
   })),
 )
+const ExhibitionPage = lazy(() =>
+  import('./features/exhibition/ExhibitionPage').then((m) => ({ default: m.ExhibitionPage })),
+)
+const ExhibitionSuccessPage = lazy(() =>
+  import('./features/exhibition/ExhibitionSuccessPage').then((m) => ({
+    default: m.ExhibitionSuccessPage,
+  })),
+)
 
 function RouteFallback() {
   const path = useLocation().pathname
   if (path.startsWith('/bookings')) return <BookingsSkeleton />
-  if (path.startsWith('/bus-pass') || path.startsWith('/walker-pass')) {
+  if (
+    path.startsWith('/bus-pass') ||
+    path.startsWith('/walker-pass') ||
+    path.startsWith('/exhibition')
+  ) {
     return (
       <div
         style={{ minHeight: '100%', background: '#f1f1f1' }}
@@ -348,6 +360,8 @@ export default function App() {
                     <Route path="/walker-pass/details" element={<WalkerPassDetailsPage />} />
                     <Route path="/walker-pass/apply" element={<WalkerPassApplyPage />} />
                     <Route path="/walker-pass/success" element={<WalkerPassSuccessPage />} />
+                    <Route path="/exhibition" element={<ExhibitionPage />} />
+                    <Route path="/exhibition/success" element={<ExhibitionSuccessPage />} />
                     <Route path="/bus/summary" element={<BusTicketSummaryPage />} />
                     <Route path="/success" element={<SuccessPage />} />
                     <Route path="/gotohome" element={<GoToHomePage />} />

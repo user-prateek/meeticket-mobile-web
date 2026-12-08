@@ -91,6 +91,17 @@ export const walkerPassDefaultParkId = String(
   import.meta.env.VITE_WALKER_PASS_PARK_ID || '8299dd9c-69a9-4aec-9b53-9df297e375c6',
 ).trim()
 
+/**
+ * Exhibition entry tickets (e.g. 85th All India Industrial Exhibition, Nampally).
+ * Orders live on the same host as journey orders (`VITE_ORDERS_BASE_URL`):
+ * POST /api/exhibition/orders — mock fallback when orders URL is unset.
+ */
+const priceFromEnv = (value, fallback) => {
+  const n = Number(value)
+  return Number.isFinite(n) && n >= 0 ? n : fallback
+}
+export const exhibitionTicketPrice = priceFromEnv(import.meta.env.VITE_EXHIBITION_TICKET_PRICE, 50)
+
 /** GET endpoints end with `?`. POST endpoints do not.
  * Metro + TGSRTC journey also send `use_live_distance=true` and
  * `live_distance_provider=google|osrm` from `VITE_MAP_PROVIDER` (see journey.js).
@@ -173,4 +184,8 @@ export const urls = {
   walkerPassHistory: parkApiBaseUrl
     ? `${parkApiBaseUrl}/WalkersPass/GetParkPassesHistory`
     : '',
+  /** Exhibition entry tickets — same host as journey orders (`VITE_ORDERS_BASE_URL`). */
+  exhibitionOrders: ordersBaseUrl ? `${ordersBaseUrl}/api/exhibition/orders` : '',
+  /** GET /api/exhibition/users/{userId}/bookings */
+  exhibitionUserBookings: ordersBaseUrl ? `${ordersBaseUrl}/api/exhibition/users` : '',
 }

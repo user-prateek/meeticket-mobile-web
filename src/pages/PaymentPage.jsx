@@ -3,6 +3,11 @@ import { Navigate, useSearchParams } from 'react-router-dom'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { Header } from '../components/Header'
 import { PaymentRedirectScreen } from '../components/PaymentRedirectScreen'
+import {
+  confirmExhibitionBooking,
+  fetchExhibitionPgStatus,
+  isExhibitionOrderId,
+} from '../api/exhibition'
 import { getOrderId, getPaytmPgData, isPgPaymentFailed } from '../api/orders'
 import { useAppNavigate } from '../hooks/useAppNavigate'
 import { useJourneyOptionById } from '../hooks/useJourneyOptions'
@@ -42,6 +47,10 @@ export function PaymentPage() {
   const livebusFlow = params.get('flow') === 'livebus'
 
   const orderId = getOrderId(storedOrder)
+  const exhibitionFlow =
+    params.get('flow') === 'exhibition' ||
+    storedOrder?.flow === 'exhibition' ||
+    isExhibitionOrderId(orderId)
   const pg = useMemo(() => getPaytmPgData(storedOrder?.pgInitiate), [storedOrder?.pgInitiate])
   const checkoutSrc = useMemo(() => withAppContext('/payment/checkout'), [])
 
@@ -68,6 +77,18 @@ export function PaymentPage() {
       setPollingActive(false)
 
       const resolvedOrderId = getOrderId(storedOrder) ?? pgStatus?.order_id
+      if (exhibitionFlow) {
+        const bookingId = String(pgStatus?.booking_id || pgStatus?.bookingId || '').trim()
+        confirmExhibitionBooking(resolvedOrderId, {
+          bookingId: bookingId || resolvedOrderId,
+          booking_id: bookingId || undefined,
+          status: 'VALID',
+        })
+        navigate(`/exhibition/success?order=${encodeURIComponent(resolvedOrderId || '')}`, {
+          replace: true,
+        })
+        return
+      }
       if (livebusFlow) {
         // Livebus success UI — same pg/status API as journey, different page.
         navigate(`/livebus/ticket?order=${encodeURIComponent(resolvedOrderId || '')}`, {
@@ -83,7 +104,7 @@ export function PaymentPage() {
         { replace: true },
       )
     },
-    [busFlow, livebusFlow, navigate, storedOrder],
+    [busFlow, exhibitionFlow, livebusFlow, navigate, storedOrder],
   )
 
   const goToFailed = useCallback(
@@ -92,6 +113,10 @@ export function PaymentPage() {
       navigatedRef.current = true
       setPollingActive(false)
       setOrder({ ...storedOrder, pgStatus })
+      if (exhibitionFlow) {
+        navigate('/payment/failed?flow=exhibition', { replace: true })
+        return
+      }
       if (livebusFlow) {
         navigate('/payment/failed?flow=livebus', { replace: true })
         return
@@ -104,7 +129,17 @@ export function PaymentPage() {
       if (cabDirect) failed.set('direct', '1')
       navigate(`/payment/failed?${failed.toString()}`, { replace: true })
     },
-    [busFlow, cabDirect, journey?.id, journeyId, livebusFlow, navigate, setOrder, storedOrder],
+    [
+      busFlow,
+      cabDirect,
+      exhibitionFlow,
+      journey?.id,
+      journeyId,
+      livebusFlow,
+      navigate,
+      setOrder,
+      storedOrder,
+    ],
   )
 
   const onPgUpdate = useCallback(
@@ -118,6 +153,7 @@ export function PaymentPage() {
   usePgStatusPolling(orderId, {
     enabled: Boolean(orderId) && pollingActive,
     intervalMs: processingPayment ? 2000 : PG_STATUS_POLL_MS,
+    fetchStatus: exhibitionFlow ? fetchExhibitionPgStatus : undefined,
     onUpdate: onPgUpdate,
     onPaymentFailed: goToFailed,
     onPaymentSuccess: goToSuccess,
@@ -148,7 +184,7 @@ export function PaymentPage() {
     }
   }
 
-  if (!journey && !busFlow && !livebusFlow) {
+  if (!journey && !busFlow && !livebusFlow && !exhibitionFlow) {
     const fallback = cabDirect
       ? rideHomePath(trip)
       : trip
@@ -158,6 +194,9 @@ export function PaymentPage() {
   }
 
   if (!storedOrder?.pgInitiate || !pg.checkoutJsUrl) {
+    if (exhibitionFlow) {
+      return <Navigate to={withAppContext('/exhibition')} replace />
+    }
     if (livebusFlow) {
       return <Navigate to={withAppContext('/livebus')} replace />
     }
@@ -185,6 +224,10 @@ export function PaymentPage() {
   }
 
   function backToDetail() {
+    if (exhibitionFlow) {
+      navigate('/exhibition')
+      return
+    }
     if (livebusFlow) {
       navigate('/livebus')
       return
