@@ -47,7 +47,7 @@ export const orderAtom = persist('mt:order:v1', null)
  */
 export const lastMileSelectionAtom = persist('mt:last-mile:v2', null)
 
-/** First-mile cab UI. Default false; `/journey?sc=1` turns it on for the session. */
+/** First-mile cab / Ola UI. Default on (live); `/journey?sc=0` turns it off for the session. */
 export const showCabAtom = atom(getShowCab())
 
 /**

@@ -1,7 +1,7 @@
 /**
- * First-mile cab is off by default (production).
- * `/journey?sc=1` turns it on for this session; later pages keep that choice.
- * A new `/journey` entry with trip coords and no `sc=1` turns it off again.
+ * First-mile cab / Ola is on by default (live).
+ * `/journey?sc=0` turns it off for this session if needed.
+ * `/journey?sc=1` keeps it on. Bare Ola callback `/journey` does not clear the session.
  */
 
 import { hasRequiredTripParams } from './tripQuery'
@@ -19,8 +19,10 @@ function writeShowCab(on) {
 }
 
 export function getShowCab() {
-  if (typeof sessionStorage === 'undefined') return false
-  return sessionStorage.getItem(SHOW_CAB_KEY) === '1'
+  if (typeof sessionStorage === 'undefined') return true
+  const raw = sessionStorage.getItem(SHOW_CAB_KEY)
+  if (raw == null) return true
+  return raw === '1'
 }
 
 export function persistShowCab(on) {
@@ -33,10 +35,11 @@ export function captureShowCabFromSearch(pathname, search) {
 
   const params = searchParamsFrom(search)
   const raw = String(params.get('sc') || params.get('show_cab') || params.get('showcab') || '').trim()
+  if (raw === '0') return persistShowCab(false)
   if (raw === '1') return persistShowCab(true)
 
-  // Bare /journey (Ola callback) must not clear a session already turned on.
+  // Bare /journey (Ola callback) must not clear a session already set.
   if (!hasRequiredTripParams(search)) return getShowCab()
 
-  return persistShowCab(false)
+  return persistShowCab(true)
 }
