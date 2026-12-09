@@ -77,6 +77,11 @@
   padding-bottom: 8px;
 }
 
+.bt-you > div {
+  min-width: 0;
+  flex: 1;
+}
+
 .bt-you__label {
   margin: 0;
   color: #9a9a9a;
@@ -89,6 +94,7 @@
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.2px;
+  overflow-wrap: anywhere;
 }
 
 .bt-you__name strong {
@@ -356,6 +362,10 @@
   align-items: center;
   gap: 6px;
   padding-bottom: 14px;
+}
+
+.bt-ride__copy {
+  min-width: 0;
 }
 
 .bt-ride .bt-bus-art {

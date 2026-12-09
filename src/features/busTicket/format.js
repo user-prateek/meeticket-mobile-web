@@ -7,7 +7,7 @@ export function placeLabel(value) {
 
 export function routeCode(routeName) {
   const raw = String(routeName || '').trim()
-  const code = raw.split('-')[0]?.trim()
+  const code = raw.split(/[-_]/)[0]?.trim()
   return code || 'Bus'
 }
 

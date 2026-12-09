@@ -3,6 +3,7 @@ import { Navigate } from 'react-router-dom'
 import { useSetAtom } from 'jotai'
 import { createOrderAndInitiatePg } from '../../api/orders'
 import { useAppNavigate } from '../../hooks/useAppNavigate'
+import { showAlertAtom } from '../../store/alert'
 import { orderAtom } from '../../store/journey'
 import { fetchStopFare } from './api'
 import { BookBar, BusTicketHeader } from './BusTicketChrome'
@@ -31,15 +32,14 @@ function busPath(draft) {
 export function BusTicketSummaryPage() {
   const navigate = useAppNavigate()
   const setOrder = useSetAtom(orderAtom)
+  const showAlert = useSetAtom(showAlertAtom)
   const draft = useMemo(() => loadBusTicketDraft(), [])
   const [fareInr, setFareInr] = useState(draft?.fareInr ?? null)
   const [fareCategory, setFareCategory] = useState(draft?.fareCategory || '')
-  const [fareError, setFareError] = useState('')
   const [fareLoading, setFareLoading] = useState(false)
   const [seats, setSeats] = useState(draft?.seats || 1)
   const [sheet, setSheet] = useState(null)
   const [booking, setBooking] = useState(false)
-  const [bookError, setBookError] = useState('')
 
   const source = draft?.source
   const destination = draft?.destination
@@ -57,7 +57,6 @@ export function BusTicketSummaryPage() {
     if (!draft?.chaloRouteId || !source || !destination) return undefined
     const controller = new AbortController()
     setFareLoading(true)
-    setFareError('')
     fetchStopFare(
       {
         fromStopId: source.stop_id,
@@ -79,13 +78,21 @@ export function BusTicketSummaryPage() {
       })
       .catch((error) => {
         if (error?.name === 'AbortError') return
-        setFareError(error?.message || 'Could not load fare')
+        const raw = String(error?.message || '').trim()
+        const looksTechnical =
+          !raw || raw.includes('{') || /getfare|internal_server_error|status.*500|no fare sheet/i.test(raw)
+        showAlert({
+          msg: looksTechnical
+            ? 'Fare is currently unavailable for these stops. Please try again later.'
+            : raw,
+          error: true,
+        })
       })
       .finally(() => {
         if (!controller.signal.aborted) setFareLoading(false)
       })
     return () => controller.abort()
-  }, [destination, draft?.chaloRouteId, source])
+  }, [destination, draft?.chaloRouteId, showAlert, source])
 
   if (!draft?.source || !draft?.destination) {
     return <Navigate to="/bus" replace />
@@ -103,7 +110,6 @@ export function BusTicketSummaryPage() {
   async function book() {
     if (booking || !total) return
     setBooking(true)
-    setBookError('')
     try {
       const next = patchBusTicketDraft({ seats, fareInr })
       const payload = buildBusTicketOrderPayload(next)
@@ -112,7 +118,7 @@ export function BusTicketSummaryPage() {
       setOrder(order)
       navigate('/payment?flow=bus', { replace: true })
     } catch (error) {
-      setBookError(error?.message || 'Could not start payment')
+      showAlert({ msg: error?.message || 'Could not start payment', error: true })
       setBooking(false)
     }
   }
@@ -188,7 +194,6 @@ export function BusTicketSummaryPage() {
           </span>
         </button>
         {fareLoading ? <p className="bt-status">Loading fare…</p> : null}
-        {fareError || bookError ? <p className="bt-status bt-status--error">{fareError || bookError}</p> : null}
       </div>
       <BookBar
         label={total ? `BOOK BUS TICKET @ RS ${total}` : 'BOOK BUS TICKET'}
