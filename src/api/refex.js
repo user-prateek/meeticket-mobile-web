@@ -744,11 +744,7 @@ export async function searchRefex(params = {}, { signal, useMock } = {}) {
   }
 
   if (!mapped.ok) {
-    const suffix =
-      httpStatus === 404
-        ? ' (Refex HTTP 404 — no cabs for this route on staging, not a proxy URL error)'
-        : ''
-    throw new Error((mapped.errorMessage || 'Refex search failed') + suffix)
+    throw new Error(mapped.errorMessage || 'Service not available for this route')
   }
 
   if (mapped.vehicles.length === 0) {

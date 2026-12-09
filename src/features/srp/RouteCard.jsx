@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useAtomValue } from 'jotai'
+import { useAtomValue, useSetAtom } from 'jotai'
 import { getOlaRideEstimateForJourneyCached } from '../../api/ola'
 import { searchRefexForJourney } from '../../api/refex'
 import { InlineSpinner, isLiveSlotLoading } from '../../components/InlineSpinner'
@@ -27,6 +27,7 @@ import {
 import { useOlaUserAccessToken } from '../../hooks/useOlaUserToken'
 import { ensureOlaToken } from '../../lib/olaLink'
 import { peekOlaOauthResume, takeOlaOauthResume } from '../../lib/olaOauth'
+import { showAlertAtom } from '../../store/alert'
 import { showCabAtom, tripAtom } from '../../store/journey'
 import olaLogo from '../../assets/brands/ola.png'
 import rapidoLogo from '../../assets/brands/rapido.png'
@@ -547,11 +548,11 @@ export function RouteCard({
   const [refexVehicles, setRefexVehicles] = useState([])
   const [olaVehicles, setOlaVehicles] = useState([])
   const [liveStatus, setLiveStatus] = useState('idle')
-  const [liveError, setLiveError] = useState('')
   const [expandedFareSegmentId, setExpandedFareSegmentId] = useState(null)
   const olaLinkingRef = useRef(false)
   const restoredFromOauthRef = useRef(Boolean(resumeHere))
   const trip = useAtomValue(tripAtom)
+  const showAlert = useSetAtom(showAlertAtom)
 
   const timeline = option.cardSegments?.length ? option.cardSegments : option.segments
   const resolvedFareSelections = useMemo(
@@ -613,7 +614,6 @@ export function RouteCard({
 
     const controller = new AbortController()
     setLiveStatus('loading')
-    setLiveError('')
 
     searchRefexForJourney(
       { journey: option, trip, serviceId: 'pickup' },
@@ -626,12 +626,14 @@ export function RouteCard({
       .catch((error) => {
         if (error.name === 'AbortError') return
         setRefexVehicles([])
-        setLiveStatus('error')
-        setLiveError(error.message || 'Refex search failed')
+        setLiveStatus('idle')
+        setProviderExpanded(false)
+        setSelectedProviderId(null)
+        showAlert({ msg: error.message || 'Service not available for this route', error: true })
       })
 
     return () => controller.abort()
-  }, [providerExpanded, selectedProviderId, option.id, trip])
+  }, [providerExpanded, selectedProviderId, option.id, trip, showAlert])
 
   useEffect(() => {
     if (!providerExpanded || selectedProviderId !== 'ola' || !isProviderEnabled('ola') || !olaToken) {
@@ -641,7 +643,6 @@ export function RouteCard({
     const controller = new AbortController()
     setOlaVehicles([])
     setLiveStatus('loading')
-    setLiveError('')
 
     getOlaRideEstimateForJourneyCached({
       journey: option,
@@ -659,12 +660,14 @@ export function RouteCard({
       .catch((error) => {
         if (error.name === 'AbortError') return
         setOlaVehicles([])
-        setLiveStatus('error')
-        setLiveError(error.message || 'Could not load Ola ride estimates.')
+        setLiveStatus('idle')
+        setProviderExpanded(false)
+        setSelectedProviderId(null)
+        showAlert({ msg: error.message || 'Could not load Ola ride estimates.', error: true })
       })
 
     return () => controller.abort()
-  }, [providerExpanded, selectedProviderId, option.id, trip, olaToken])
+  }, [providerExpanded, selectedProviderId, option.id, trip, olaToken, showAlert])
 
   // Keep selection only if the slot still exists — do not auto-pick a vehicle.
   useEffect(() => {
@@ -778,7 +781,6 @@ export function RouteCard({
     setSelectedProviderId(id)
     setProviderExpanded(true)
     setSelectedVehicleId(null)
-    setLiveError('')
     setLiveStatus(id === 'ola' || id === 'refex' ? 'loading' : 'idle')
     if (id === 'ola' && !olaToken) {
       setProviderExpanded(false)
@@ -820,11 +822,9 @@ export function RouteCard({
   let providerEmptyMessage = 'No options for this mode.'
   if (selectedProviderId === 'refex') {
     if (lastMile !== 'cab') providerEmptyMessage = 'Refex is available for cab only.'
-    else if (liveStatus === 'error') providerEmptyMessage = liveError || 'Refex search failed.'
     else providerEmptyMessage = 'No Refex cars for this trip.'
   } else if (selectedProviderId === 'ola') {
-    if (liveStatus === 'error') providerEmptyMessage = liveError || 'Could not load Ola estimates.'
-    else providerEmptyMessage = 'No Ola rides available near this pickup.'
+    providerEmptyMessage = 'No Ola rides available near this pickup.'
   }
 
   return (
