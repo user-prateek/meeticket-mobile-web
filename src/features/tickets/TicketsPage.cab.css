@@ -424,6 +424,9 @@
 
 .mt-cab-searching__map {
   position: relative;
+  z-index: 1;
+  isolation: isolate;
+  overflow: hidden;
   flex: 1 1 auto;
   min-height: 180px;
   background: #d5dde6;
@@ -433,7 +436,7 @@
   position: absolute;
   top: 12px;
   right: 12px;
-  z-index: 3;
+  z-index: 1100;
   display: inline-flex;
   align-items: center;
   gap: 6px;
