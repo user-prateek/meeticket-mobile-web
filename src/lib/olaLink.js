@@ -12,6 +12,7 @@ export async function ensureOlaToken({ extraParams, resume } = {}) {
   if (!isOlaOauthConfigured()) return { ok: false, source: 'unconfigured' }
 
   const mobile = olaTokenMobile(getUserContext()?.mobile)
+  if (!mobile) return { ok: false, source: 'missing_mobile' }
   if (resume) rememberOlaOauthResume(resume)
   const started = startOlaOauth({ extraParams, resume, mobile })
   return started ? { ok: false, source: 'oauth' } : { ok: false, source: 'unconfigured' }

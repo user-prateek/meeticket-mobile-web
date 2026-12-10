@@ -789,7 +789,7 @@ export function RouteCard({
       if (olaLinkingRef.current) return
       olaLinkingRef.current = true
       try {
-        await ensureOlaToken({
+        const result = await ensureOlaToken({
           resume: {
             kind: 'srp',
             journeyId: option.id,
@@ -798,6 +798,9 @@ export function RouteCard({
             needRide: true,
           },
         })
+        if (result?.source === 'missing_mobile') {
+          showAlert({ msg: 'Mobile number is mandatory to connect Ola.', error: true })
+        }
       } finally {
         olaLinkingRef.current = false
       }

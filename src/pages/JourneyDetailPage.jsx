@@ -1085,10 +1085,13 @@ export function JourneyDetailPage() {
       if (olaLinkingRef.current) return
       olaLinkingRef.current = true
       try {
-        await ensureOlaToken({
+        const result = await ensureOlaToken({
           extraParams: { provider: 'ola' },
           resume: { kind: 'detail', journeyId: journey.id, providerId: 'ola' },
         })
+        if (result?.source === 'missing_mobile') {
+          showAlert({ msg: 'Mobile number is mandatory to connect Ola.', error: true })
+        }
       } finally {
         olaLinkingRef.current = false
       }

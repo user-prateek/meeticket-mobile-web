@@ -11,6 +11,7 @@ import { ensureOlaToken } from '../lib/olaLink'
 import { peekOlaOauthResume, takeOlaOauthResume } from '../lib/olaOauth'
 import { hasUsableOlaUserToken } from '../lib/olaToken'
 import { hasRequiredTripParams, parseTripQuery, tripToSearch } from '../lib/tripQuery'
+import { showAlertAtom } from '../store/alert'
 import { lastMileSelectionAtom, showCabAtom, tripAtom } from '../store/journey'
 import './RidePage.css'
 
@@ -29,6 +30,7 @@ export function RidePage() {
   const navigate = useAppNavigate()
   const setTrip = useSetAtom(tripAtom)
   const setLastMile = useSetAtom(lastMileSelectionAtom)
+  const showAlert = useSetAtom(showAlertAtom)
   const showCab = useAtomValue(showCabAtom)
 
   const paramsOk = hasRequiredTripParams(location.search)
@@ -62,6 +64,10 @@ export function RidePage() {
       const result = await ensureOlaToken({
         resume: { kind: 'ride', providerId: 'ola' },
       })
+      if (result.source === 'missing_mobile') {
+        showAlert({ msg: 'Mobile number is mandatory to connect Ola.', error: true })
+        return
+      }
       if (result.source === 'oauth') return
     }
     goToProvider(providerId)

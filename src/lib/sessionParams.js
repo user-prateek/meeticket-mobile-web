@@ -9,9 +9,6 @@ const SESSION_QUERY_KEYS = new Set([
   'appversion',
   'user_id',
   'userid',
-  'mobile',
-  'phone',
-  'phone_number',
   'name',
   'user_name',
   'username',
@@ -28,7 +25,7 @@ const SESSION_QUERY_KEYS = new Set([
 ])
 
 /** Trip keys Flutter puts on `/journey` — never strip these. */
-const PRESERVE_QUERY_KEYS = new Set(['mode', 'sc', 'show_cab', 'showcab'])
+const PRESERVE_QUERY_KEYS = new Set(['mode', 'sc', 'show_cab', 'showcab', 'mobile', 'phone', 'phone_number'])
 
 export function isSessionQueryParam(key) {
   const k = String(key || '').toLowerCase()
