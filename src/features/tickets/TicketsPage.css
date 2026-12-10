@@ -1,8 +1,10 @@
 .mt-tickets {
   display: flex;
   flex-direction: column;
-  min-height: 100%;
+  height: 100%;
+  min-height: 0;
   flex: 1;
+  overflow: hidden;
   background: var(--tk-screen-bg);
 }
 
@@ -236,6 +238,13 @@
   font-size: 13px;
   font-weight: 700;
   text-align: center;
+}
+
+.mt-tickets__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .mt-tickets__body.is-cab-searching {
