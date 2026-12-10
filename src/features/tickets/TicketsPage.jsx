@@ -86,9 +86,12 @@ function MapGuideBar({ open, onToggle, options }) {
 }
 
 function ModeTabs({ activeId, enabledById, onChange }) {
+  const visibleTabs = PRIMARY_TICKET_TABS.filter(
+    (tab) => tab.id !== 'cab' || Boolean(enabledById.cab),
+  )
   return (
     <div className="mt-tickets__tabs" role="tablist" aria-label="Ticket modes">
-      {PRIMARY_TICKET_TABS.map((tab) => {
+      {visibleTabs.map((tab) => {
         const active = tab.id === activeId
         const disabled = !enabledById[tab.id]
         return (
@@ -1061,6 +1064,12 @@ export function TicketsPage({
     return map
   }, [normalized])
 
+  const enabledTabCount = useMemo(
+    () => PRIMARY_TICKET_TABS.filter((tab) => enabledById[tab.id]).length,
+    [enabledById],
+  )
+  const showModeTabs = !instant && enabledTabCount > 1
+
   const activeTabId = instant ? 'bus' : tabId
   const journeys = getTabJourneys(normalized, activeTabId)
   const ticket = journeys[journeyIndex] ?? journeys[0]
@@ -1104,9 +1113,9 @@ export function TicketsPage({
           Confirming your bookings…
         </p>
       ) : null}
-      {instant ? null : (
+      {showModeTabs ? (
         <ModeTabs activeId={tabId} enabledById={enabledById} onChange={handleTabChange} />
-      )}
+      ) : null}
       {showJourneyTabs ? (
         <JourneyTabs journeys={journeys} activeIndex={journeyIndex} onChange={setJourneyIndex} />
       ) : null}
