@@ -504,24 +504,79 @@ function readCoord(value) {
   return Number.isFinite(n) ? n : null
 }
 
-function cabMapPointsFromSources(leg, details, journey, trip, fromLabel, toLabel) {
+function firstTransitStopCoords(pgStatus) {
+  const list = Array.isArray(pgStatus?.bookings) ? pgStatus.bookings : []
+  const transit = list.find((b) => {
+    const t = String(b?.leg_type || b?.leg_type_code || '').toUpperCase()
+    return t === 'METRO' || t === 'RTC' || t === 'BUS'
+  })
+  if (!transit) return { lat: null, lng: null }
+  const info = transit.leg_info && typeof transit.leg_info === 'object' ? transit.leg_info : {}
+  return {
+    lat: readCoord(
+      transit.source_stop_lat ?? transit.source_station_lat ?? info.source_stop_lat ?? info.source_station_lat,
+    ),
+    lng: readCoord(
+      transit.source_stop_lng ??
+        transit.source_stop_lon ??
+        transit.source_station_lng ??
+        transit.source_station_lon ??
+        info.source_stop_lng ??
+        info.source_stop_lon ??
+        info.source_station_lng ??
+        info.source_station_lon,
+    ),
+  }
+}
+
+function cabMapPointsFromSources(leg, details, journey, trip, pgStatus, fromLabel, toLabel) {
   const info = leg?.leg_info && typeof leg.leg_info === 'object' ? leg.leg_info : {}
   const access = journey?.access || {}
+  const transitStop = firstTransitStopCoords(pgStatus)
   const pickupLat = readCoord(
-    info.pickup_lat ?? details?.pickup_lat ?? access.fromLat ?? access.from_lat ?? trip?.fromLat,
+    info.pickup_lat ??
+      leg?.pickup_lat ??
+      details?.pickup_lat ??
+      pgStatus?.pickup_lat ??
+      access.fromLat ??
+      access.from_lat ??
+      trip?.fromLat,
   )
   const pickupLng = readCoord(
     info.pickup_lng ??
       info.pickup_lon ??
+      leg?.pickup_lng ??
+      leg?.pickup_lon ??
       details?.pickup_lng ??
+      details?.pickup_lon ??
+      pgStatus?.pickup_lng ??
+      pgStatus?.pickup_lon ??
       access.fromLon ??
       access.from_lon ??
       trip?.fromLon ??
       trip?.fromLng,
   )
-  const dropLat = readCoord(info.drop_lat ?? details?.drop_lat ?? access.toLat ?? access.to_lat)
+  const dropLat = readCoord(
+    info.drop_lat ??
+      leg?.drop_lat ??
+      details?.drop_lat ??
+      transitStop.lat ??
+      access.toLat ??
+      access.to_lat ??
+      pgStatus?.drop_lat,
+  )
   const dropLng = readCoord(
-    info.drop_lng ?? info.drop_lon ?? details?.drop_lng ?? access.toLon ?? access.to_lon,
+    info.drop_lng ??
+      info.drop_lon ??
+      leg?.drop_lng ??
+      leg?.drop_lon ??
+      details?.drop_lng ??
+      details?.drop_lon ??
+      transitStop.lng ??
+      access.toLon ??
+      access.to_lon ??
+      pgStatus?.drop_lng ??
+      pgStatus?.drop_lon,
   )
   if (pickupLat == null || pickupLng == null || dropLat == null || dropLng == null) {
     return { mapFrom: null, mapTo: null }
@@ -696,7 +751,7 @@ function ticketFromPgLeg(leg, { journey, trip, index, tabId, pgStatus, lastMile 
       defaults.to
     const searching = isOlaCabAwaitingDriver(leg)
     const bookingState = cancelled ? 'cancelled' : searching ? 'searching' : state === 'pending' ? 'pending' : 'confirmed'
-    const { mapFrom, mapTo } = cabMapPointsFromSources(leg, details, journey, trip, from, to)
+    const { mapFrom, mapTo } = cabMapPointsFromSources(leg, details, journey, trip, pgStatus, from, to)
     const rideMode = inferCabRideMode(leg, details, vehicleInfo, vehicleType, lastMile)
     const mapVehicleSrc =
       vehicleInfo?.image || vehicleInfo?.image_url || mapVehicleIconForMode(rideMode)
