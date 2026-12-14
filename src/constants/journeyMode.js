@@ -6,7 +6,7 @@
  * 2 — TGSRTC search API only
  * 3 — Metro + TGSRTC + mix APIs (default)
  *
- * First-mile is always available (opt-in checkbox on the card). Mode does not hide it.
+ * First-mile cab (`sc=1`) only applies in mode 3. Modes 1 and 2 ignore `sc=1`.
  * Payment / success ignore this flag.
  */
 export const JOURNEY_MODE = {

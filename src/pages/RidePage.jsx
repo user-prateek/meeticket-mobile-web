@@ -110,7 +110,7 @@ export function RidePage() {
         </p>
       ) : (
         <div className="mt-ride__list">
-          {LAST_MILE_PROVIDERS.map((provider) => (
+          {LAST_MILE_PROVIDERS.filter((provider) => provider.id !== 'rapido').map((provider) => (
             <button
               key={provider.id}
               type="button"

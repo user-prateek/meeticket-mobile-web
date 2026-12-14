@@ -17,14 +17,24 @@ import {
   stripOlaOauthSearch,
 } from './lib/olaOauth'
 import { sessionStrippedSearch } from './lib/sessionParams'
-import { captureJourneyModeFromSearch, demoJourneyPath, hasRequiredTripParams } from './lib/tripQuery'
+import {
+  captureJourneyModeFromSearch,
+  demoJourneyPath,
+  getCapturedJourneyMode,
+  hasRequiredTripParams,
+} from './lib/tripQuery'
 import {
   clearOlaAuthTestReturn,
   parseOlaAuthTestReturn,
   peekOlaAuthTestMobile,
   peekOlaAuthTestReturn,
 } from './lib/olaAuthTest'
-import { captureShowCabFromSearch, getShowCab, persistShowCab } from './lib/showCab'
+import {
+  captureShowCabFromSearch,
+  getShowCab,
+  isShowCabAllowedForMode,
+  persistShowCab,
+} from './lib/showCab'
 import { showAlertAtom } from './store/alert'
 import { appContextAtom, olaAccessTokenAtom, showCabAtom, userAtom } from './store/journey'
 import { BookingsPage } from './pages/BookingsPage'
@@ -247,10 +257,18 @@ function AppContextSync() {
     if (callbackMobile && !storedUser?.mobile) {
       storedUser = persistUserPatch({ mobile: callbackMobile })
     }
-    // Restore journey cab flag only when OAuth returns onto the journey product.
+    // OAuth return may restore cab only on bare /journey (no trip coords). Never override a
+    // fresh search URL that omitted sc=1 — that was re-showing the checkbox incorrectly.
     const onJourneyProduct =
       location.pathname === '/journey' || location.pathname === '/journey-detail'
-    if (liveReturn?.showCab && onJourneyProduct) persistShowCab(true)
+    if (
+      liveReturn?.showCab &&
+      onJourneyProduct &&
+      isShowCabAllowedForMode(getCapturedJourneyMode()) &&
+      !hasRequiredTripParams(location.search)
+    ) {
+      persistShowCab(true)
+    }
     setShowCab(getShowCab())
     if (storedUser) setUser(storedUser)
 

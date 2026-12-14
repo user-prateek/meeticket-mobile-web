@@ -54,7 +54,9 @@ function searchParamsFrom(source) {
 /** Persist product `mode=1|2|3` from the entry URL so it survives later query rewrites. */
 export function captureJourneyModeFromSearch(source) {
   const params = searchParamsFrom(source)
-  const raw = firstParam(params, ['mode'])
+  // Last wins when `mode` is repeated (e.g. …&mode=3&mode=2 → 2).
+  const modes = params.getAll('mode').filter((v) => v != null && v !== '')
+  const raw = modes.length ? modes[modes.length - 1] : firstParam(params, ['mode'])
   const n = Number(raw)
   if (n !== JOURNEY_MODE.METRO && n !== JOURNEY_MODE.TGSRTC && n !== JOURNEY_MODE.MULTI) {
     return getCapturedJourneyMode()

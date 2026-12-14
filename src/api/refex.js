@@ -12,7 +12,7 @@ import {
 } from './config'
 
 /** Fallback ride minutes when Google Directions is unavailable. */
-const REFEX_END_FALLBACK_MINUTES = 50
+const REFEX_END_FALLBACK_MINUTES = 4 * 60
 
 /** Guide §5.4 — reusable extra_charges block for mock car_types. */
 function refexMockExtraCharges(overrides = {}) {
