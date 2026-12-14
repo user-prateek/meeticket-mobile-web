@@ -87,7 +87,8 @@ export function CabPage() {
     selectJourney(directJourney)
   }, [isDirect, directJourney, selectJourney])
 
-  if (!showCab) {
+  // Journey first/last-mile still needs sc=1 session; cab-direct from /ride does not.
+  if (!showCab && !isDirect) {
     return (
       <Navigate
         to={withAppContext(trip ? `/journey${tripToSearch(trip)}` : '/journey')}
