@@ -38,9 +38,8 @@ export function SuccessPage() {
   const selectedJourneyId = useAtomValue(selectedJourneyIdAtom)
   const journeyOptions = useAtomValue(journeyOptionsAtom)
   const selectJourney = useSelectJourney()
-  const goBack = useSuccessBackNavigation(trip)
-
   const cabDirect = Boolean(lastMile?.cabDirect || isCabDirectJourney(journey))
+  const goBack = useSuccessBackNavigation(trip, { cabDirect })
 
   // Rehydrate journey options after refresh so Drop Service → /cab has egress.
   useHydrateJourneyOptions(cabDirect ? null : trip)

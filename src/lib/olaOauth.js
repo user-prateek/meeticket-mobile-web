@@ -415,7 +415,8 @@ export function startOlaOauth({ extraParams, resume, mobile } = {}) {
     url: currentReturnPath(extraParams),
     resume: resumePayload,
     mobile,
-    showCab: getShowCab(),
+    // Journey first-mile only — never carry showCab from /ride OAuth into /journey.
+    showCab: resumePayload?.kind === 'ride' ? false : getShowCab(),
   })
   if (resumePayload) rememberOlaOauthResume(resumePayload)
   markOlaOauthAttempted()

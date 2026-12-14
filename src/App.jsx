@@ -237,6 +237,7 @@ function AppContextSync() {
     const appContext = captureAppContextFromSearch(location.search)
     setAppContext(appContext)
     captureJourneyModeFromSearch(location.search)
+    // Journey-only: `/journey?sc=1` on, trip entry without sc=1 off. Never used by /ride.
     captureShowCabFromSearch(location.pathname, location.search)
 
     let storedUser = captureUserFromSearch(location.search)
@@ -246,7 +247,10 @@ function AppContextSync() {
     if (callbackMobile && !storedUser?.mobile) {
       storedUser = persistUserPatch({ mobile: callbackMobile })
     }
-    if (liveReturn?.showCab) persistShowCab(true)
+    // Restore journey cab flag only when OAuth returns onto the journey product.
+    const onJourneyProduct =
+      location.pathname === '/journey' || location.pathname === '/journey-detail'
+    if (liveReturn?.showCab && onJourneyProduct) persistShowCab(true)
     setShowCab(getShowCab())
     if (storedUser) setUser(storedUser)
 

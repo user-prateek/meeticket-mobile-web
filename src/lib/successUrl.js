@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useAppNavigate } from '../hooks/useAppNavigate'
 import { withAppContext } from './appContext'
+import { rideHomePath } from './cabDirect'
 import { tripToSearch } from './tripQuery'
 
 /** Internal app path only — blocks open redirects. */
@@ -33,27 +34,34 @@ export function journeyReturnPath(trip) {
   return trip ? `/journey${tripToSearch(trip)}` : '/journey'
 }
 
+export function featureHomePath(trip, { cabDirect = false } = {}) {
+  return cabDirect ? rideHomePath(trip) : journeyReturnPath(trip)
+}
+
 /** Where Success should send the user on back (title bar or browser). */
-export function resolveSuccessReturnTo(searchParams, trip) {
+export function resolveSuccessReturnTo(searchParams, trip, { cabDirect = false } = {}) {
   const explicit = sanitizeReturnTo(searchParams.get('returnTo'))
   if (explicit) return withAppContext(explicit)
 
   if (searchParams.get('from') === 'checkout') {
-    return withAppContext(journeyReturnPath(trip))
+    return withAppContext(featureHomePath(trip, { cabDirect }))
   }
 
   return null
 }
 
 /**
- * Success page back: honor returnTo / checkout → journey; else history.back(); else journey.
- * Also intercepts browser back when a fixed return path is known.
+ * Success page back: honor returnTo / checkout → same feature home; else history.back().
+ * Cab-direct stays on /ride; journey stays on /journey — never cross.
  */
-export function useSuccessBackNavigation(trip) {
+export function useSuccessBackNavigation(trip, { cabDirect = false } = {}) {
   const [params] = useSearchParams()
   const navigate = useAppNavigate()
 
-  const returnPath = useMemo(() => resolveSuccessReturnTo(params, trip), [params, trip])
+  const returnPath = useMemo(
+    () => resolveSuccessReturnTo(params, trip, { cabDirect }),
+    [params, trip, cabDirect],
+  )
   const fromCheckout = params.get('from') === 'checkout'
 
   const goBack = useCallback(() => {
@@ -73,8 +81,8 @@ export function useSuccessBackNavigation(trip) {
       navigate(-1)
       return
     }
-    navigate(withAppContext(journeyReturnPath(trip)), { replace: true })
-  }, [fromCheckout, navigate, returnPath, trip])
+    navigate(withAppContext(featureHomePath(trip, { cabDirect })), { replace: true })
+  }, [cabDirect, fromCheckout, navigate, returnPath, trip])
 
   useEffect(() => {
     if (!fromCheckout || !returnPath) return undefined

@@ -1,7 +1,9 @@
 /**
- * First-mile cab is off by default (production).
- * `/journey?sc=1` turns it on for this session; later pages keep that choice.
+ * Journey first-mile cab UI only (`/journey`, `/journey-detail`, SRP).
+ * `/journey?sc=1` turns it on for this session; later journey pages keep that choice.
  * A new `/journey` entry with trip coords and no `sc=1` turns it off again.
+ *
+ * Does NOT gate `/ride` or `/cab?direct=1` — those are a separate cab-only product.
  */
 
 import { hasRequiredTripParams } from './tripQuery'
@@ -28,6 +30,12 @@ export function persistShowCab(on) {
   return Boolean(on)
 }
 
+/**
+ * Sync journey cab visibility from the URL.
+ * - `/journey?sc=1` → on
+ * - `/journey` with trip coords and no sc=1 → off
+ * - other paths (incl. `/ride`) → leave session unchanged
+ */
 export function captureShowCabFromSearch(pathname, search) {
   if (pathname !== '/journey') return getShowCab()
 
@@ -38,5 +46,6 @@ export function captureShowCabFromSearch(pathname, search) {
   // Bare /journey (Ola callback) must not clear a session already turned on.
   if (!hasRequiredTripParams(search)) return getShowCab()
 
+  // Fresh journey search without sc=1 — hide first-mile cab.
   return persistShowCab(false)
 }

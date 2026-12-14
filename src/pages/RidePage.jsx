@@ -10,10 +10,9 @@ import { cabDirectPath } from '../lib/cabDirect'
 import { ensureOlaToken } from '../lib/olaLink'
 import { peekOlaOauthResume, takeOlaOauthResume } from '../lib/olaOauth'
 import { hasUsableOlaUserToken } from '../lib/olaToken'
-import { persistShowCab } from '../lib/showCab'
 import { hasRequiredTripParams, parseTripQuery } from '../lib/tripQuery'
 import { showAlertAtom } from '../store/alert'
-import { lastMileSelectionAtom, showCabAtom, tripAtom } from '../store/journey'
+import { lastMileSelectionAtom, tripAtom } from '../store/journey'
 import './RidePage.css'
 
 const AGGREGATOR_COPY = {
@@ -24,24 +23,18 @@ const AGGREGATOR_COPY = {
 
 /**
  * /ride?from_lat&from_lon&to_lat&to_lon&from&to
- * Cab-only entry: pick aggregator, then existing /cab (no metro token).
+ * Standalone cab-only entry. Independent of /journey and `sc=1` / showCab.
+ * Always shows providers when trip coords are present.
  */
 export function RidePage() {
   const location = useLocation()
   const navigate = useAppNavigate()
   const setTrip = useSetAtom(tripAtom)
   const setLastMile = useSetAtom(lastMileSelectionAtom)
-  const setShowCab = useSetAtom(showCabAtom)
   const showAlert = useSetAtom(showAlertAtom)
 
   const paramsOk = hasRequiredTripParams(location.search)
   const trip = useMemo(() => parseTripQuery(location.search), [location.search])
-
-  // /ride is a standalone cab entry — enable cab for this session (incl. /cab after).
-  useEffect(() => {
-    persistShowCab(true)
-    setShowCab(true)
-  }, [setShowCab])
 
   useEffect(() => {
     if (!paramsOk) return

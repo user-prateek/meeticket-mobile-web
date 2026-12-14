@@ -25,7 +25,7 @@ import {
 import { preloadMap } from '../lib/mapProvider'
 import { buildSuccessPath } from '../lib/successUrl'
 import { hasRequiredTripParams, parseTripQuery, tripToSearch } from '../lib/tripQuery'
-import { lastMileSelectionAtom, orderAtom, showCabAtom, tripAtom, userAtom } from '../store/journey'
+import { lastMileSelectionAtom, orderAtom, tripAtom, userAtom } from '../store/journey'
 
 /**
  * /cab?id=1&service=pickup|drop&provider=&mode=&vehicle=&order=
@@ -40,7 +40,6 @@ export function CabPage() {
   const storedTrip = useAtomValue(tripAtom)
   const setTrip = useSetAtom(tripAtom)
   const user = useAtomValue(userAtom)
-  const showCab = useAtomValue(showCabAtom)
   const setOrder = useSetAtom(orderAtom)
   const setLastMileSelection = useSetAtom(lastMileSelectionAtom)
   const selectJourney = useSelectJourney()
@@ -87,18 +86,9 @@ export function CabPage() {
     selectJourney(directJourney)
   }, [isDirect, directJourney, selectJourney])
 
-  // Journey first/last-mile still needs sc=1 session; cab-direct from /ride does not.
-  if (!showCab && !isDirect) {
-    return (
-      <Navigate
-        to={withAppContext(trip ? `/journey${tripToSearch(trip)}` : '/journey')}
-        replace
-      />
-    )
-  }
-
+  // Keep /ride and /journey flows separate — never cross-navigate.
   if (isDirect && !directJourney) {
-    return <Navigate to={withAppContext(rideHomePath(storedTrip))} replace />
+    return <Navigate to={withAppContext(rideHomePath(storedTrip || trip))} replace />
   }
 
   if (!journey) {
@@ -109,7 +99,11 @@ export function CabPage() {
         </div>
       )
     }
-    return <Navigate to={withAppContext(isDirect ? rideHomePath(trip) : '/journey')} replace />
+    if (isDirect) {
+      return <Navigate to={withAppContext(rideHomePath(trip || storedTrip))} replace />
+    }
+    const journeyFallback = trip ? `/journey${tripToSearch(trip)}` : '/journey'
+    return <Navigate to={withAppContext(journeyFallback)} replace />
   }
 
   const mile = serviceId === 'drop' ? journey.egress : journey.access
