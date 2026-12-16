@@ -285,7 +285,8 @@ function LiveBusDetailPage() {
     }
     function tick() {
       const next = estimateBusAlongStops(detail.stops)
-      setBusLive(next ? { ...next, source: 'estimate' } : null)
+      // Estimated pin has no recent_positions → never show direction triangle.
+      setBusLive(next ? { ...next, source: 'estimate', heading: null, showDirection: false } : null)
     }
     tick()
     const id = window.setInterval(tick, BUS_TICK_MS)

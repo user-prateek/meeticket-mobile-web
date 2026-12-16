@@ -223,10 +223,10 @@ function approxMeters(a, b) {
 }
 
 /**
- * nearby-buses `recent_positions` (no path trail drawn):
- * - current pin = newest crumb (by `time` when present, else last index)
- * - heading = older → newer travel bearing
- * - single crumb → pin only, no triangle (direction unknown)
+ * `recent_positions` GPS crumbs:
+ * - pin = newest crumb (by `time` when present, else last index)
+ * - triangle only when ≥3 crumbs: heading = older → newer (A→B or reverse B→A)
+ * - fewer than 3 crumbs → pin only, no triangle
  */
 export function liveSpotFromRecentPositions(positions) {
   const crumbs = (Array.isArray(positions) ? positions : [])
@@ -244,7 +244,8 @@ export function liveSpotFromRecentPositions(positions) {
   if (!latest) return null
 
   let heading = null
-  if (ordered.length >= 2) {
+  // Need 3 crumbs to know travel direction (including depot / reverse runs).
+  if (ordered.length >= 3) {
     for (let i = ordered.length - 2; i >= 0; i -= 1) {
       const from = ordered[i]
       if (approxMeters(from, latest) < HEADING_MIN_M) continue
@@ -318,17 +319,8 @@ export function mapNearbyBus(
   const classId = serviceClassId(item?.service_category)
   const etaMinutes = Number.isFinite(eta) && eta >= 0 ? Math.round(eta) : null
   const id = vehicleId || String(item?.trip_id || index)
-  // Prefer GPS trail heading; else aim pin toward alighting / destination stop.
-  const trailHeading = Number.isFinite(live?.heading) ? live.heading : null
-  const fallHeading =
-    lat != null &&
-    lng != null &&
-    destLat != null &&
-    destLng != null &&
-    (lat !== destLat || lng !== destLng)
-      ? routeHeading(lat, lng, destLat, destLng)
-      : null
-  const heading = trailHeading ?? fallHeading
+  // Triangle only from ≥3 recent_positions crumbs (no destination fall-back).
+  const heading = Number.isFinite(live?.heading) ? live.heading : null
   // API: origin/destination = full bus route; fromstop/tostop = board/alight.
   const origin = titleLabel(item?.origin)
   const destination = titleLabel(item?.destination)

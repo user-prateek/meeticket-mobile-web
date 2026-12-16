@@ -1,4 +1,10 @@
-import { routeCode, routeCorridor, routeHeading, titleLabel } from './mapBusRoutes'
+import {
+  liveSpotFromRecentPositions,
+  routeCode,
+  routeCorridor,
+  routeHeading,
+  titleLabel,
+} from './mapBusRoutes'
 
 function coord(value) {
   const n = Number(value)
@@ -281,16 +287,13 @@ export function mapVehicleEta(data, { resolveDropToRouteEnd = false } = {}) {
   }
   const nextStop = stops[lastCrossedIdx + 1] || (lastCrossedIdx < 0 ? stops[0] : null) || routeEnd
 
-  // recent_positions → live bus spot; heading faces the next stop.
-  const recent = latestRecentPosition(data?.recent_positions)
+  // recent_positions → live pin; triangle only from ≥3 crumbs (older→newer travel).
+  const live = liveSpotFromRecentPositions(data?.recent_positions)
   const estimated = estimateBusAlongStops(stops, now)
-  const busLat = recent?.lat ?? estimated?.lat ?? null
-  const busLng = recent?.lng ?? estimated?.lng ?? null
-  const busHeading =
-    recent && nextStop
-      ? routeHeading(recent.lat, recent.lng, nextStop.lat, nextStop.lng)
-      : estimated?.heading ?? 0
-  const busSource = recent ? 'live' : 'estimate'
+  const busLat = live?.lat ?? estimated?.lat ?? null
+  const busLng = live?.lng ?? estimated?.lng ?? null
+  const busHeading = Number.isFinite(live?.heading) ? live.heading : null
+  const busSource = live ? 'live' : 'estimate'
 
   const eta = Number(board.eta_minutes)
   const etaMinutes = Number.isFinite(eta) && eta >= 0 ? Math.round(eta) : null
@@ -357,6 +360,7 @@ export function mapVehicleEta(data, { resolveDropToRouteEnd = false } = {}) {
             lat: busLat,
             lng: busLng,
             heading: busHeading,
+            showDirection: busHeading != null,
             source: busSource,
             progress: estimated?.progress ?? null,
             nextStopId: nextStop?.id || null,

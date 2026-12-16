@@ -7,10 +7,22 @@ import { mapRouteCheckout } from './mapCheckout'
 import { mapPgStatusToLiveBusTicket } from './mapPgTicket'
 import { mapVehicleEta } from './mapVehicleEta'
 
+function envBool(name, fallback) {
+  const raw = String(import.meta.env[name] ?? '')
+    .trim()
+    .toLowerCase()
+  if (!raw) return fallback
+  if (raw === '0' || raw === 'false' || raw === 'no') return false
+  if (raw === '1' || raw === 'true' || raw === 'yes') return true
+  return fallback
+}
+
 const NEARBY_DEFAULTS = {
   show_all: false,
-  /** Default true: buses covering source that also reach destination. */
-  filter_by_destination: true,
+  /** Default true; override with VITE_LIVEBUS_FILTER_BY_DESTINATION (URL still wins on /livebus). */
+  get filter_by_destination() {
+    return envBool('VITE_LIVEBUS_FILTER_BY_DESTINATION', true)
+  },
   radius_km: 5,
   walk_km: 1,
   destination_radius_km: 3,

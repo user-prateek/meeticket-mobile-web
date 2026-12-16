@@ -32,13 +32,13 @@ function EndPin() {
   )
 }
 
-function busNode({ label, category, heading }) {
+function busNode({ label, category, heading, showDirection }) {
   return (
     <BusRouteMarker
       label={label}
       category={category}
       heading={heading}
-      showDirection={Number.isFinite(Number(heading))}
+      showDirection={Boolean(showDirection) && Number.isFinite(Number(heading))}
     />
   )
 }
@@ -106,9 +106,25 @@ export function RouteLineMap({
     animRef.current = 0
   }
 
-  function headingAt(point) {
-    const oriented = orientOnRoute(point, pathRef.current, { lookAheadM: 28 })
-    return Number.isFinite(oriented?.heading) ? oriented.heading : 0
+  /**
+   * Triangle rules:
+   * - recent_positions (≥3) decide sense: toward A vs toward B
+   * - road path tangent decides rotation (follows curves, not a straight shot to dest)
+   * - no crumbs → no triangle
+   */
+  function markerDirection(atPoint) {
+    const travel = Number(busRef.current?.heading)
+    const show = Boolean(busRef.current?.showDirection) && Number.isFinite(travel)
+    if (!show || !atPoint) return { heading: null, showDirection: false }
+
+    const oriented = orientOnRoute(atPoint, pathRef.current, {
+      lookAheadM: 28,
+      preferredHeading: travel,
+    })
+    return {
+      heading: Number.isFinite(oriented?.heading) ? oriented.heading : travel,
+      showDirection: true,
+    }
   }
 
   /** Prefer live bus + nearby route context so the vehicle is on-screen at load. */
@@ -153,7 +169,15 @@ export function RouteLineMap({
     cancelAnim()
     const dist = haversineM(from, to)
     if (dist < 1) {
-      handle.update(busNode({ label, category, heading: headingAt(to) }))
+      const dir = markerDirection(to)
+      handle.update(
+        busNode({
+          label,
+          category,
+          heading: dir.heading,
+          showDirection: dir.showDirection,
+        }),
+      )
       handle.setPosition(to)
       busPosRef.current = to
       return
@@ -166,8 +190,16 @@ export function RouteLineMap({
         lat: from.lat + (to.lat - from.lat) * k,
         lng: from.lng + (to.lng - from.lng) * k,
       }
-      // Re-orient from path tangent at each frame so curves stay smooth.
-      handle.update(busNode({ label, category, heading: headingAt(next) }))
+      // Re-align to road tangent each frame; travel sense from recent_positions.
+      const dir = markerDirection(next)
+      handle.update(
+        busNode({
+          label,
+          category,
+          heading: dir.heading,
+          showDirection: dir.showDirection,
+        }),
+      )
       handle.setPosition(next)
       if (t < 1) {
         animRef.current = window.requestAnimationFrame(tick)
@@ -361,15 +393,15 @@ export function RouteLineMap({
     }
 
     const raw = { lat: Number(bus.lat), lng: Number(bus.lng) }
-    // Snap to route geometry; heading always from path look-ahead tangent.
-    const oriented = orientOnRoute(raw, pathRef.current, { lookAheadM: 28 })
+    // Snap estimate pins to the route; live GPS stays raw.
+    const travel = Number(bus.heading)
+    const oriented = orientOnRoute(raw, pathRef.current, {
+      lookAheadM: 28,
+      preferredHeading: Number.isFinite(travel) ? travel : null,
+    })
     const live = bus.source === 'live'
     const busPos = live ? raw : oriented?.point || raw
-    const heading = Number.isFinite(oriented?.heading)
-      ? oriented.heading
-      : Number.isFinite(Number(bus.heading))
-        ? Number(bus.heading)
-        : 0
+    const dir = markerDirection(busPos)
     const category = busCategory || bus.category || ''
 
     if (!busMarkerRef.current) {
@@ -379,7 +411,12 @@ export function RouteLineMap({
         position: busPos,
         zIndex: 3,
         className: 'rd-pin-host brm-host',
-        node: busNode({ label: busLabel, category, heading }),
+        node: busNode({
+          label: busLabel,
+          category,
+          heading: dir.heading,
+          showDirection: dir.showDirection,
+        }),
       })
       busPosRef.current = busPos
       // Bus often arrives after the route-only fit — zoom once so it is in viewport.

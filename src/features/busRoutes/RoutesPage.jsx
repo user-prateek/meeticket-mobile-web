@@ -88,19 +88,37 @@ function RouteCard({ card, onView }) {
   )
 }
 
+function parseBoolFlag(raw, defaultValue = false) {
+  const value = String(raw ?? '')
+    .trim()
+    .toLowerCase()
+  if (!value) return defaultValue
+  if (value === '0' || value === 'false' || value === 'no') return false
+  if (value === '1' || value === 'true' || value === 'yes') return true
+  return defaultValue
+}
+
 function flagFromSearch(search, key, defaultValue = false) {
   const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search)
   if (!params.has(key)) return defaultValue
-  const raw = String(params.get(key) || '').toLowerCase()
-  if (raw === '0' || raw === 'false' || raw === 'no') return false
-  if (raw === '1' || raw === 'true' || raw === 'yes') return true
-  return defaultValue
+  return parseBoolFlag(params.get(key), defaultValue)
+}
+
+/** URL wins when present; else `VITE_LIVEBUS_FILTER_BY_DESTINATION`; else default. */
+function filterByDestinationFlag(search) {
+  const params = new URLSearchParams(
+    String(search || '').startsWith('?') ? String(search).slice(1) : String(search || ''),
+  )
+  if (params.has('filter_by_destination')) {
+    return parseBoolFlag(params.get('filter_by_destination'), true)
+  }
+  return parseBoolFlag(import.meta.env.VITE_LIVEBUS_FILTER_BY_DESTINATION, true)
 }
 
 /**
  * /livebus?from_lat&from_lon&to_lat&to_lon&from&to
  * Optional flags (request always sends lat/lon + destination_*):
- * - filter_by_destination (default true) — false = all buses covering source
+ * - filter_by_destination (URL, else VITE_LIVEBUS_FILTER_BY_DESTINATION, else true)
  * - show_all (default false) — true = full fleet (debug)
  */
 export function RoutesPage() {
@@ -111,7 +129,7 @@ export function RoutesPage() {
     [location.search],
   )
   const filterByDestination = useMemo(
-    () => flagFromSearch(location.search, 'filter_by_destination', true),
+    () => filterByDestinationFlag(location.search),
     [location.search],
   )
   const paramsOk = hasRequiredTripParams(location.search)

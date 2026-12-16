@@ -93,8 +93,8 @@ export function snapToRoute(point, path) {
 }
 
 /**
- * Walk `aheadM` meters forward along `path` from segment `index` at parameter `t`.
- * Used so heading follows the upcoming path tangent on curves.
+ * Walk along `path` from segment `index` at parameter `t`.
+ * Positive `aheadM` = forward (A→B / increasing index); negative = backward (B→A).
  */
 export function pointAheadOnRoute(path, index, t, aheadM = 28) {
   const pts = normalizePath(path)
@@ -104,40 +104,81 @@ export function pointAheadOnRoute(path, index, t, aheadM = 28) {
   const startIndex = Math.max(0, Math.min(index, pts.length - 2))
   const startT = Math.max(0, Math.min(1, Number(t) || 0))
   let cur = interpolate(pts[startIndex], pts[startIndex + 1], startT)
-  let remaining = Math.max(0, Number(aheadM) || 0)
-  if (remaining <= 0) return cur
+  const signed = Number(aheadM) || 0
+  if (Math.abs(signed) < 1e-6) return cur
 
-  for (let i = startIndex; i < pts.length - 1; i += 1) {
-    const end = pts[i + 1]
-    const segLen = haversineM(cur, end)
-    if (segLen < 1e-3) {
+  if (signed > 0) {
+    let remaining = signed
+    for (let i = startIndex; i < pts.length - 1; i += 1) {
+      const end = pts[i + 1]
+      const segLen = haversineM(cur, end)
+      if (segLen < 1e-3) {
+        cur = end
+        continue
+      }
+      if (segLen >= remaining) {
+        return interpolate(cur, end, remaining / segLen)
+      }
+      remaining -= segLen
       cur = end
-      continue
     }
+    return cur
+  }
+
+  let remaining = -signed
+  for (let i = startIndex; i >= 0; i -= 1) {
+    const target = pts[i]
+    const segLen = haversineM(cur, target)
     if (segLen >= remaining) {
-      const u = remaining / segLen
-      return interpolate(cur, end, u)
+      return segLen < 1e-3 ? target : interpolate(cur, target, remaining / segLen)
     }
     remaining -= segLen
-    cur = end
+    cur = target
   }
   return cur
 }
 
+/** Smallest angle between two bearings (0–180). */
+export function headingDeltaDeg(a, b) {
+  if (!Number.isFinite(Number(a)) || !Number.isFinite(Number(b))) return 180
+  let d = Math.abs(Number(a) - Number(b)) % 360
+  if (d > 180) d = 360 - d
+  return d
+}
+
 /**
  * Orient a vehicle on a route polyline:
- * 1) nearest point on path
- * 2) heading = bearing from that point to a point slightly ahead along the path
+ * 1) snap to nearest point on path
+ * 2) heading = road tangent look-ahead (follows curves / 45° turns)
+ * 3) `preferredHeading` (from recent_positions) picks A→B vs B→A sense —
+ *    if forward tangent disagrees by >90°, look the other way along the path
  */
-export function orientOnRoute(point, path, { lookAheadM = 28 } = {}) {
+export function orientOnRoute(point, path, { lookAheadM = 28, preferredHeading = null } = {}) {
   const snap = snapToRoute(point, path)
   if (!snap) return null
   const ahead = pointAheadOnRoute(path, snap.index, snap.t, lookAheadM)
   if (!ahead) return snap
   if (haversineM(snap.point, ahead) < 0.75) return snap
+
+  let heading = bearingDeg(snap.point, ahead)
+  let tip = ahead
+
+  if (
+    Number.isFinite(Number(preferredHeading)) &&
+    headingDeltaDeg(heading, preferredHeading) > 90
+  ) {
+    const behind = pointAheadOnRoute(path, snap.index, snap.t, -lookAheadM)
+    if (behind && haversineM(snap.point, behind) >= 0.75) {
+      heading = bearingDeg(snap.point, behind)
+      tip = behind
+    } else {
+      heading = (heading + 180) % 360
+    }
+  }
+
   return {
     ...snap,
-    heading: bearingDeg(snap.point, ahead),
-    ahead,
+    heading,
+    ahead: tip,
   }
 }

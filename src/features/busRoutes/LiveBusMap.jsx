@@ -9,36 +9,26 @@ const GoogleLiveBusMapLazy = lazy(() =>
   import('./LiveBusMapGoogle').then((mod) => ({ default: mod.GoogleLiveBusMap })),
 )
 
-/** Build a short path for list-map orientation: GPS crumbs, else bus → destination. */
-function busOrientationPath(bus) {
-  const crumbs = Array.isArray(bus?.recentPositions) ? bus.recentPositions : []
-  if (crumbs.length >= 2) return crumbs
-  if (
-    Number.isFinite(Number(bus?.lat)) &&
-    Number.isFinite(Number(bus?.lng)) &&
-    Number.isFinite(Number(bus?.destLat)) &&
-    Number.isFinite(Number(bus?.destLng))
-  ) {
-    return [
-      { lat: Number(bus.lat), lng: Number(bus.lng) },
-      { lat: Number(bus.destLat), lng: Number(bus.destLng) },
-    ]
-  }
-  return []
-}
-
+/**
+ * recent_positions (≥3) → show triangle + travel sense (A vs B).
+ * Align marker to crumb path tangent (road direction), not a straight shot to dest.
+ */
 function orientBusMarker(bus, position) {
-  const path = busOrientationPath(bus)
-  const oriented = path.length ? orientOnRoute(position || bus, path, { lookAheadM: 28 }) : null
-  const heading = Number.isFinite(oriented?.heading)
-    ? oriented.heading
-    : Number.isFinite(Number(bus?.heading))
-      ? Number(bus.heading)
-      : null
-  return {
-    heading,
-    showDirection: heading != null,
+  const travel = Number(bus?.heading)
+  if (!bus?.showDirection || !Number.isFinite(travel)) {
+    return { heading: null, showDirection: false }
   }
+  const crumbs = Array.isArray(bus?.recentPositions) ? bus.recentPositions : []
+  if (crumbs.length >= 2) {
+    const oriented = orientOnRoute(position || bus, crumbs, {
+      lookAheadM: 28,
+      preferredHeading: travel,
+    })
+    if (Number.isFinite(oriented?.heading)) {
+      return { heading: oriented.heading, showDirection: true }
+    }
+  }
+  return { heading: travel, showDirection: true }
 }
 
 /** Customer location — clear pin so nearby buses are easy to compare. */

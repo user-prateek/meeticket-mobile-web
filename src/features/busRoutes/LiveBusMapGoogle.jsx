@@ -4,36 +4,26 @@ import { GOOGLE_MAPS_MAP_ID, loadGoogleMaps } from '../../lib/googleMaps'
 import { BusRouteMarker } from './BusRouteMarker'
 import { orientOnRoute } from './routeGeometry'
 
-/** Build a short path for list-map orientation: GPS crumbs, else bus → destination. */
-function busOrientationPath(bus) {
-  const crumbs = Array.isArray(bus?.recentPositions) ? bus.recentPositions : []
-  if (crumbs.length >= 2) return crumbs
-  if (
-    Number.isFinite(Number(bus?.lat)) &&
-    Number.isFinite(Number(bus?.lng)) &&
-    Number.isFinite(Number(bus?.destLat)) &&
-    Number.isFinite(Number(bus?.destLng))
-  ) {
-    return [
-      { lat: Number(bus.lat), lng: Number(bus.lng) },
-      { lat: Number(bus.destLat), lng: Number(bus.destLng) },
-    ]
-  }
-  return []
-}
-
+/**
+ * recent_positions (≥3) → show triangle + travel sense (A vs B).
+ * Align marker to crumb path tangent (road direction), not a straight shot to dest.
+ */
 function orientBusMarker(bus, position) {
-  const path = busOrientationPath(bus)
-  const oriented = path.length ? orientOnRoute(position || bus, path, { lookAheadM: 28 }) : null
-  const heading = Number.isFinite(oriented?.heading)
-    ? oriented.heading
-    : Number.isFinite(Number(bus?.heading))
-      ? Number(bus.heading)
-      : null
-  return {
-    heading,
-    showDirection: heading != null,
+  const travel = Number(bus?.heading)
+  if (!bus?.showDirection || !Number.isFinite(travel)) {
+    return { heading: null, showDirection: false }
   }
+  const crumbs = Array.isArray(bus?.recentPositions) ? bus.recentPositions : []
+  if (crumbs.length >= 2) {
+    const oriented = orientOnRoute(position || bus, crumbs, {
+      lookAheadM: 28,
+      preferredHeading: travel,
+    })
+    if (Number.isFinite(oriented?.heading)) {
+      return { heading: oriented.heading, showDirection: true }
+    }
+  }
+  return { heading: travel, showDirection: true }
 }
 
 function YouPin() {
@@ -226,8 +216,35 @@ function mountHtml({ gmaps, map, position, zIndex, node, onClick }) {
   }
 }
 
-function fitLiveBusView(map, gmaps, buses, center, destination) {
-  if (!map || !gmaps) return
+/** True if `point` is inside bounds with ~8% inset (same idea as Leaflet pad(-0.08)). */
+function boundsContainsPadded(bounds, point, inset = 0.08) {
+  if (!bounds || !point) return false
+  const ne = bounds.getNorthEast()
+  const sw = bounds.getSouthWest()
+  const latSpan = ne.lat() - sw.lat()
+  const lngSpan = ne.lng() - sw.lng()
+  if (!(latSpan > 0) || !(lngSpan > 0)) return bounds.contains(point)
+  const padLat = latSpan * inset
+  const padLng = lngSpan * inset
+  const lat = Number(point.lat)
+  const lng = Number(point.lng)
+  return (
+    lat >= sw.lat() + padLat &&
+    lat <= ne.lat() - padLat &&
+    lng >= sw.lng() + padLng &&
+    lng <= ne.lng() - padLng
+  )
+}
+
+/**
+ * Keep You centered; step zoom out until ~5 nearest buses fit.
+ * (Do not use fitBounds — it recenters and often over-zooms on Google.)
+ */
+function fitLiveBusView(map, gmaps, buses, center, destination, { onDone } = {}) {
+  if (!map || !gmaps) {
+    onDone?.()
+    return () => {}
+  }
 
   const focus =
     center && Number.isFinite(Number(center.lat)) && Number.isFinite(Number(center.lng))
@@ -239,25 +256,58 @@ function fitLiveBusView(map, gmaps, buses, center, destination) {
     if (first) map.setCenter({ lat: first.lat, lng: first.lng })
     else if (destination) map.setCenter(destination)
     map.setZoom(15)
-    return
+    onDone?.()
+    return () => {}
   }
 
   const targets = nearestBuses(buses, focus, VIEWPORT_BUS_COUNT)
   if (!targets.length) {
     map.setCenter(focus)
     map.setZoom(16)
-    return
+    onDone?.()
+    return () => {}
   }
 
-  const bounds = new gmaps.LatLngBounds()
-  bounds.extend(focus)
-  targets.forEach(({ pin }) => bounds.extend(pin))
-  map.fitBounds(bounds, { top: 48, right: 48, bottom: 48, left: 48 })
-  const listener = gmaps.event.addListenerOnce(map, 'idle', () => {
+  const maxZoom = 17
+  const minZoom = 13
+  let cancelled = false
+  let listener = null
+
+  function clearListener() {
+    if (listener) {
+      gmaps.event.removeListener(listener)
+      listener = null
+    }
+  }
+
+  function step() {
+    if (cancelled) return
+    clearListener()
+    gmaps.event.trigger(map, 'resize')
+    map.setCenter(focus)
     const zoom = map.getZoom()
-    if (Number.isFinite(zoom) && zoom > 17) map.setZoom(17)
-  })
-  return () => gmaps.event.removeListener(listener)
+    const bounds = map.getBounds()
+    const allVisible =
+      bounds && targets.every(({ pin }) => boundsContainsPadded(bounds, pin, 0.08))
+    if (allVisible || !Number.isFinite(zoom) || zoom <= minZoom) {
+      map.setCenter(focus)
+      onDone?.()
+      return
+    }
+    map.setZoom(zoom - 1)
+    map.setCenter(focus)
+    listener = gmaps.event.addListenerOnce(map, 'idle', step)
+  }
+
+  gmaps.event.trigger(map, 'resize')
+  map.setCenter(focus)
+  map.setZoom(maxZoom)
+  listener = gmaps.event.addListenerOnce(map, 'idle', step)
+
+  return () => {
+    cancelled = true
+    clearListener()
+  }
 }
 
 /**
@@ -476,19 +526,25 @@ export function GoogleLiveBusMap({ center, destination, buses, onSelect }) {
     if (!shouldFit) return undefined
 
     const busCount = buses.length
-    const runFit = () => {
-      fitLiveBusView(map, gmaps, buses, you, destination)
-    }
-    runFit()
-    const t1 = window.setTimeout(runFit, 50)
+    let cancelFit = () => {}
+    const t1 = window.setTimeout(() => {
+      cancelFit()
+      cancelFit = fitLiveBusView(map, gmaps, buses, you, destination) || (() => {})
+    }, 50)
     const t2 = window.setTimeout(() => {
-      runFit()
-      fittedRef.current = true
-      if (busCount > 0) fittedWithBusesRef.current = true
-    }, 200)
+      cancelFit()
+      cancelFit =
+        fitLiveBusView(map, gmaps, buses, you, destination, {
+          onDone: () => {
+            fittedRef.current = true
+            if (busCount > 0) fittedWithBusesRef.current = true
+          },
+        }) || (() => {})
+    }, 220)
     return () => {
       window.clearTimeout(t1)
       window.clearTimeout(t2)
+      cancelFit()
     }
   }, [ready, buses, you, destination])
 
