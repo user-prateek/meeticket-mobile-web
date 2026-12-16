@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useSetAtom } from 'jotai'
 import { useLocation } from 'react-router-dom'
+import { livebusPollMs } from '../../api/config'
 import { useAppNavigate } from '../../hooks/useAppNavigate'
 import { showAlertAtom } from '../../store/alert'
 import { parseTripQuery } from '../../lib/tripQuery'
@@ -151,7 +152,6 @@ function MapGlyph() {
   )
 }
 
-const DETAIL_POLL_MS = 10_000
 const BUS_TICK_MS = 1_000
 
 function LiveBusDetailPage() {
@@ -251,7 +251,7 @@ function LiveBusDetailPage() {
           return
         }
         if (!cancelled) scheduleNext()
-      }, DETAIL_POLL_MS)
+      }, livebusPollMs)
     }
 
     load().then((ok) => {

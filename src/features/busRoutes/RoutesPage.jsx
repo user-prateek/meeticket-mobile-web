@@ -4,6 +4,7 @@ import { Header } from '../../components/Header'
 import { ChevronIcon } from '../../components/icons'
 import { useAppNavigate } from '../../hooks/useAppNavigate'
 import { GOTO_HOME_PATH } from '../../lib/appContext'
+import { livebusPollMs } from '../../api/config'
 import { hasRequiredTripParams, parseTripQuery } from '../../lib/tripQuery'
 import { fetchBusRouteOptions } from './api'
 import { LiveBusMap } from './LiveBusMap'
@@ -86,8 +87,6 @@ function RouteCard({ card, onView }) {
     </article>
   )
 }
-
-const NEARBY_POLL_MS = 10_000
 
 function flagFromSearch(search, key, defaultValue = false) {
   const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search)
@@ -176,7 +175,7 @@ export function RoutesPage() {
       timer = window.setTimeout(async () => {
         if (!cancelled && document.visibilityState === 'visible') await load()
         if (!cancelled) scheduleNext()
-      }, NEARBY_POLL_MS)
+      }, livebusPollMs)
     }
 
     load().then(() => {

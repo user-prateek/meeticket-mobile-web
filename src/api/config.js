@@ -68,6 +68,12 @@ export const qrBaseUrl = import.meta.env.DEV && qrDirectBaseUrl ? '/qr-api' : qr
 export const qrApiKey = import.meta.env.VITE_QR_API_KEY || ''
 export const helplineNumber = String(import.meta.env.VITE_HELPLINE_NUMBER || '').trim()
 
+/** Livebus nearby (`/livebus`) + route detail (`/livebus/route`) poll interval. Default 10s. */
+export const livebusPollMs = (() => {
+  const raw = Number(import.meta.env.VITE_LIVEBUS_POLL_MS)
+  return Number.isFinite(raw) && raw >= 1000 ? Math.floor(raw) : 10_000
+})()
+
 /**
  * TGSRTC Bus Pass API host.
  * Set VITE_BUS_PASS_BASE_URL — no trailing slash.
