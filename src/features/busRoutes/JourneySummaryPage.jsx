@@ -185,8 +185,12 @@ export function JourneySummaryPage() {
     navigate(`/livebus/route?${params}`)
   }
 
+  /** Livebus: pencil on boarding/alighting → `/livebus/route` Stops View (not Map View). */
   function editStop() {
-    goBack()
+    const params = new URLSearchParams(query.raw)
+    params.delete('seats')
+    params.set('view', 'stops')
+    navigate(`/livebus/route?${params}`)
   }
 
   async function book() {

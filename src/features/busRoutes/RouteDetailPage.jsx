@@ -42,6 +42,8 @@ function readDetailQuery(search) {
     anyDest: flagFromParams(params, 'any_dest', false),
     custLat: trip.fromLat,
     custLon: trip.fromLon,
+    /** `view=stops` from livebus summary pencil; default map. */
+    view: String(params.get('view') || '').toLowerCase() === 'stops' ? 'stops' : 'map',
   }
 }
 
@@ -159,7 +161,7 @@ function LiveBusDetailPage() {
   const navigate = useAppNavigate()
   const showAlert = useSetAtom(showAlertAtom)
   const query = useMemo(() => readDetailQuery(location.search), [location.search])
-  const [view, setView] = useState('map')
+  const [view, setView] = useState(query.view)
   const [detail, setDetail] = useState(null)
   const [busLive, setBusLive] = useState(null)
   const [departureId, setDepartureId] = useState('')
@@ -169,6 +171,11 @@ function LiveBusDetailPage() {
   const timelineRef = useRef(null)
   const [spine, setSpine] = useState({ top: 0, bottom: 0, blueEnd: 0 })
 
+  // Livebus: apply tab from URL when search changes (summary pencil → `?view=stops`). Local tab taps don't rewrite the URL.
+  useEffect(() => {
+    setView(query.view)
+  }, [location.search, query.view])
+
   // Switching departure → another vehicle: drop old route/map before the new ETA lands.
   useEffect(() => {
     setDetail(null)
@@ -176,7 +183,6 @@ function LiveBusDetailPage() {
     setDepartureId('')
     setError('')
     setStatus(query.vehicleId ? 'loading' : 'error')
-    setView('map')
   }, [query.vehicleId])
 
   useEffect(() => {
