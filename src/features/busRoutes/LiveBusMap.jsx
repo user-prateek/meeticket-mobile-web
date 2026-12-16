@@ -129,55 +129,62 @@ function pinPosition(bus, index, buses) {
   }
 }
 
-/**
- * Most of the fleet for camera framing: keep nearest ~90%, drop far outliers
- * so one distant bus does not zoom the map out to city scale.
- */
-function focusBuses(buses, center) {
+/** How many nearest buses to keep in the initial viewport. */
+const VIEWPORT_BUS_COUNT = 5
+
+/** Nearest N buses to the rider (by map pin position). */
+function nearestBuses(buses, center, count = VIEWPORT_BUS_COUNT) {
   const usable = buses.filter((bus) => Number.isFinite(bus.lat) && Number.isFinite(bus.lng))
-  if (usable.length <= 1) return usable
-
+  if (!usable.length) return []
   const origin = center || usable[0]
-  const nearby = usable
-    .map((bus) => ({ bus, d: metersBetween(bus, origin) }))
+  return usable
+    .map((bus, index) => {
+      const pin = pinPosition(bus, index, usable)
+      return { bus, pin, d: metersBetween(pin, origin) }
+    })
     .sort((a, b) => a.d - b.d)
-
-  const keep = Math.max(usable.length <= 4 ? usable.length : 4, Math.ceil(usable.length * 0.9))
-  return nearby.slice(0, keep).map((row) => row.bus)
+    .slice(0, Math.min(count, usable.length))
 }
 
 /**
- * Auto-zoom so You + most bus pins are visible.
- * Called after invalidateSize so the map container has a real size.
+ * Keep You centered; zoom out only until ~4–5 nearest buses fit in view.
+ * Called after invalidateSize so getBounds() matches the real container.
  */
 function fitLiveBusView(map, L, buses, center, destination) {
   if (!map || !L) return
-  const usable = buses.filter((bus) => Number.isFinite(bus.lat) && Number.isFinite(bus.lng))
-  if (!usable.length) {
-    if (center) map.setView([center.lat, center.lng], 14, { animate: false })
-    else if (destination) map.setView([destination.lat, destination.lng], 13, { animate: false })
+
+  const focus =
+    center && Number.isFinite(Number(center.lat)) && Number.isFinite(Number(center.lng))
+      ? { lat: Number(center.lat), lng: Number(center.lng) }
+      : null
+
+  if (!focus) {
+    const first = buses.find((bus) => Number.isFinite(bus.lat) && Number.isFinite(bus.lng))
+    if (first) map.setView([first.lat, first.lng], 15, { animate: false })
+    else if (destination) map.setView([destination.lat, destination.lng], 14, { animate: false })
     return
   }
 
-  const focus = focusBuses(usable, center)
-  const spots = focus.map((bus) => {
-    const index = usable.indexOf(bus)
-    const pin = pinPosition(bus, index, usable)
-    return L.latLng(pin.lat, pin.lng)
-  })
-  if (center) spots.push(L.latLng(center.lat, center.lng))
-
-  if (spots.length === 1) {
-    map.setView(spots[0], 14, { animate: false })
+  const targets = nearestBuses(buses, focus, VIEWPORT_BUS_COUNT)
+  if (!targets.length) {
+    map.setView([focus.lat, focus.lng], 16, { animate: false })
     return
   }
 
-  const bounds = L.latLngBounds(spots)
-  map.fitBounds(bounds, {
-    padding: [64, 64],
-    maxZoom: 15,
-    animate: false,
-  })
+  // Start tight on You, then step zoom out until the nearest buses are inside.
+  const maxZoom = 17
+  const minZoom = 13
+  map.setView([focus.lat, focus.lng], maxZoom, { animate: false })
+
+  for (let zoom = maxZoom; zoom >= minZoom; zoom -= 1) {
+    map.setView([focus.lat, focus.lng], zoom, { animate: false })
+    const bounds = map.getBounds()
+    if (!bounds) break
+    // Small inset so pins aren't glued to the edge / under chrome.
+    const pad = bounds.pad(-0.08)
+    const allVisible = targets.every(({ pin }) => pad.contains([pin.lat, pin.lng]))
+    if (allVisible) break
+  }
 }
 
 const MOVE_MS = 1200
