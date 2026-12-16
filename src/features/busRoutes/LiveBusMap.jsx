@@ -129,7 +129,10 @@ function pinPosition(bus, index, buses) {
   }
 }
 
-/** Prefer the tightest group of nearby boarding points (default zoom target). */
+/**
+ * Most of the fleet for camera framing: keep nearest ~90%, drop far outliers
+ * so one distant bus does not zoom the map out to city scale.
+ */
 function focusBuses(buses, center) {
   const usable = buses.filter((bus) => Number.isFinite(bus.lat) && Number.isFinite(bus.lng))
   if (usable.length <= 1) return usable
@@ -139,25 +142,20 @@ function focusBuses(buses, center) {
     .map((bus) => ({ bus, d: metersBetween(bus, origin) }))
     .sort((a, b) => a.d - b.d)
 
-  // Take buses within 350 m of the rider (or of the nearest bus).
-  const close = nearby.filter((row) => row.d <= 350).map((row) => row.bus)
-  if (close.length >= 2) return close
-
-  // Fallback: nearest half of the fleet so outliers do not pull the camera out.
-  const take = Math.max(3, Math.ceil(usable.length / 2))
-  return nearby.slice(0, take).map((row) => row.bus)
+  const keep = Math.max(usable.length <= 4 ? usable.length : 4, Math.ceil(usable.length * 0.9))
+  return nearby.slice(0, keep).map((row) => row.bus)
 }
 
 /**
- * Default map view: street-level on nearby buses (with fan-out), not the full corridor.
- * Uses setView (not fitBounds) so a late invalidateSize cannot leave pins off-screen.
+ * Auto-zoom so You + most bus pins are visible.
+ * Called after invalidateSize so the map container has a real size.
  */
 function fitLiveBusView(map, L, buses, center, destination) {
   if (!map || !L) return
   const usable = buses.filter((bus) => Number.isFinite(bus.lat) && Number.isFinite(bus.lng))
   if (!usable.length) {
-    if (center) map.setView([center.lat, center.lng], 17, { animate: false })
-    else if (destination) map.setView([destination.lat, destination.lng], 16, { animate: false })
+    if (center) map.setView([center.lat, center.lng], 14, { animate: false })
+    else if (destination) map.setView([destination.lat, destination.lng], 13, { animate: false })
     return
   }
 
@@ -167,14 +165,19 @@ function fitLiveBusView(map, L, buses, center, destination) {
     const pin = pinPosition(bus, index, usable)
     return L.latLng(pin.lat, pin.lng)
   })
-  // Always keep the customer pin in frame when nearby so buses are comparable.
-  if (center) {
-    const mid = L.latLngBounds(spots).getCenter()
-    if (metersBetween(center, mid) < 800) spots.push(L.latLng(center.lat, center.lng))
+  if (center) spots.push(L.latLng(center.lat, center.lng))
+
+  if (spots.length === 1) {
+    map.setView(spots[0], 14, { animate: false })
+    return
   }
 
-  const mid = L.latLngBounds(spots).getCenter()
-  map.setView(mid, 18, { animate: false })
+  const bounds = L.latLngBounds(spots)
+  map.fitBounds(bounds, {
+    padding: [64, 64],
+    maxZoom: 15,
+    animate: false,
+  })
 }
 
 const MOVE_MS = 1200
@@ -193,6 +196,7 @@ function OsmLiveBusMap({ center, destination, buses, onSelect }) {
   const youMarkerRef = useRef(null)
   const destMarkerRef = useRef(null)
   const fittedRef = useRef(false)
+  const fittedWithBusesRef = useRef(false)
   const placesKeyRef = useRef('')
   const centerRef = useRef(center)
   const onSelectRef = useRef(onSelect)
@@ -398,10 +402,14 @@ function OsmLiveBusMap({ center, destination, buses, onSelect }) {
       markersByIdRef.current.set(bus.id, handle)
     })
 
-    const shouldFit = !fittedRef.current && (buses.length || you || destination)
+    // Fit once for You/dest, then again when the first bus list arrives (common race).
+    const shouldFit =
+      (buses.length || you || destination) &&
+      (!fittedRef.current || (buses.length > 0 && !fittedWithBusesRef.current))
     map.invalidateSize()
     if (!shouldFit) return undefined
 
+    const busCount = buses.length
     const runFit = () => {
       map.invalidateSize()
       fitLiveBusView(map, L, buses, you, destination)
@@ -411,6 +419,7 @@ function OsmLiveBusMap({ center, destination, buses, onSelect }) {
     const t2 = window.setTimeout(() => {
       runFit()
       fittedRef.current = true
+      if (busCount > 0) fittedWithBusesRef.current = true
     }, 200)
     return () => {
       window.clearTimeout(t1)

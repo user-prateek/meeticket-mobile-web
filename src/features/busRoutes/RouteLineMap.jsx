@@ -86,8 +86,11 @@ export function RouteLineMap({
   const busPosRef = useRef(null)
   const animRef = useRef(0)
   const fittedRef = useRef(false)
+  const busFocusedRef = useRef(false)
   const builtKeyRef = useRef('')
+  const busRef = useRef(bus)
   const [ready, setReady] = useState(false)
+  busRef.current = bus
 
   function cancelAnim() {
     if (animRef.current) window.cancelAnimationFrame(animRef.current)
@@ -97,6 +100,44 @@ export function RouteLineMap({
   function headingAt(point) {
     const oriented = orientOnRoute(point, pathRef.current, { lookAheadM: 28 })
     return Number.isFinite(oriented?.heading) ? oriented.heading : 0
+  }
+
+  /** Prefer live bus + nearby route context so the vehicle is on-screen at load. */
+  function fitAroundBus(busPos) {
+    const map = mapRef.current
+    const L = leafletRef.current
+    if (!map || !L || !busPos) return
+    const pads = {
+      paddingTopLeft: [28, 72],
+      paddingBottomRight: [28, 110],
+      maxZoom: 16,
+      animate: false,
+    }
+    const spots = [L.latLng(busPos.lat, busPos.lng)]
+    for (const point of pathRef.current) {
+      if (haversineM(busPos, point) <= 900) spots.push(L.latLng(point.lat, point.lng))
+    }
+    if (routeStart && Number.isFinite(Number(routeStart.lat)) && haversineM(busPos, routeStart) <= 900) {
+      spots.push(L.latLng(Number(routeStart.lat), Number(routeStart.lng)))
+    }
+    if (routeEnd && Number.isFinite(Number(routeEnd.lat)) && haversineM(busPos, routeEnd) <= 900) {
+      spots.push(L.latLng(Number(routeEnd.lat), Number(routeEnd.lng)))
+    }
+    map.invalidateSize()
+    if (spots.length === 1) {
+      map.setView(spots[0], 15, { animate: false })
+      return
+    }
+    map.fitBounds(L.latLngBounds(spots), pads)
+  }
+
+  function resolveBusPoint(source = busRef.current) {
+    if (!source || !Number.isFinite(Number(source.lat)) || !Number.isFinite(Number(source.lng))) {
+      return null
+    }
+    const raw = { lat: Number(source.lat), lng: Number(source.lng) }
+    const oriented = orientOnRoute(raw, pathRef.current, { lookAheadM: 28 })
+    return source.source === 'live' ? raw : oriented?.point || raw
   }
 
   function animateBus(handle, from, to, label, category) {
@@ -248,12 +289,19 @@ export function RouteLineMap({
 
       builtKeyRef.current = key
       fittedRef.current = false
+      busFocusedRef.current = false
       setReady(true)
 
       const fitPads = { paddingTopLeft: [28, 64], paddingBottomRight: [28, 36] }
       const fitMap = () => {
         if (!mapRef.current || !leafletRef.current) return
         const L = leafletRef.current
+        const busPos = resolveBusPoint()
+        if (busPos) {
+          fitAroundBus(busPos)
+          busFocusedRef.current = true
+          return
+        }
         const bounds = lineLayerRef.current?.getBounds?.()
         if (bounds?.isValid?.()) {
           mapRef.current.fitBounds(bounds, fitPads)
@@ -325,6 +373,18 @@ export function RouteLineMap({
         node: busNode({ label: busLabel, category, heading }),
       })
       busPosRef.current = busPos
+      // Bus often arrives after the route-only fit — zoom once so it is in viewport.
+      if (!busFocusedRef.current) {
+        busFocusedRef.current = true
+        const run = () => fitAroundBus(busPos)
+        run()
+        const t1 = window.setTimeout(run, 50)
+        const t2 = window.setTimeout(run, 160)
+        return () => {
+          window.clearTimeout(t1)
+          window.clearTimeout(t2)
+        }
+      }
       return undefined
     }
 
