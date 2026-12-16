@@ -2,6 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { GOOGLE_MAPS_MAP_ID, loadGoogleMaps } from '../../lib/googleMaps'
 import { BusRouteMarker } from './BusRouteMarker'
+import {
+  FIT_MAX_ZOOM,
+  FIT_MIN_ZOOM,
+  MAP_MAX_ZOOM,
+  MAP_MIN_ZOOM,
+  metersBetween,
+  nearestBusesForViewport,
+  VIEWPORT_BUS_COUNT,
+} from './liveBusMapViewport'
 import { orientOnRoute } from './routeGeometry'
 
 /** Path for road-aligned heading: GPS crumbs, else bus → destination. */
@@ -90,15 +99,6 @@ function sameStop(a, b) {
   return Math.abs(Number(a.lat) - Number(b.lat)) < 1e-5 && Math.abs(Number(a.lng) - Number(b.lng)) < 1e-5
 }
 
-function metersBetween(a, b) {
-  const dLat = (Number(a.lat) - Number(b.lat)) * 111320
-  const dLng =
-    (Number(a.lng) - Number(b.lng)) *
-    111320 *
-    Math.max(Math.cos((Number(a.lat) * Math.PI) / 180), 0.2)
-  return Math.hypot(dLat, dLng)
-}
-
 function unitHash(value) {
   const raw = String(value || '')
   let hash = 2166136261
@@ -124,21 +124,7 @@ function pinPosition(bus, index, buses) {
   }
 }
 
-const VIEWPORT_BUS_COUNT = 5
 const MOVE_MS = 1200
-
-function nearestBuses(buses, center, count = VIEWPORT_BUS_COUNT) {
-  const usable = buses.filter((bus) => Number.isFinite(bus.lat) && Number.isFinite(bus.lng))
-  if (!usable.length) return []
-  const origin = center || usable[0]
-  return usable
-    .map((bus, index) => {
-      const pin = pinPosition(bus, index, usable)
-      return { bus, pin, d: metersBetween(pin, origin) }
-    })
-    .sort((a, b) => a.d - b.d)
-    .slice(0, Math.min(count, usable.length))
-}
 
 function easeInOut(t) {
   return t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2
@@ -255,18 +241,18 @@ function boundsContainsPadded(bounds, point, inset = 0.08) {
 }
 
 /**
- * Keep You centered; step zoom out until ~5 nearest buses fit.
- * (Do not use fitBounds — it recenters and often over-zooms on Google.)
+ * Center on trip `from`; step zoom until ~5 nearby buses fit (capped).
+ * Device GPS is irrelevant for viewport. No fitBounds (over-zooms).
  */
-function fitLiveBusView(map, gmaps, buses, center, destination, { onDone } = {}) {
+function fitLiveBusView(map, gmaps, buses, fromCenter, destination, { onDone } = {}) {
   if (!map || !gmaps) {
     onDone?.()
     return () => {}
   }
 
   const focus =
-    center && Number.isFinite(Number(center.lat)) && Number.isFinite(Number(center.lng))
-      ? { lat: Number(center.lat), lng: Number(center.lng) }
+    fromCenter && Number.isFinite(Number(fromCenter.lat)) && Number.isFinite(Number(fromCenter.lng))
+      ? { lat: Number(fromCenter.lat), lng: Number(fromCenter.lng) }
       : null
 
   if (!focus) {
@@ -278,16 +264,17 @@ function fitLiveBusView(map, gmaps, buses, center, destination, { onDone } = {})
     return () => {}
   }
 
-  const targets = nearestBuses(buses, focus, VIEWPORT_BUS_COUNT)
+  const targets = nearestBusesForViewport(buses, focus, {
+    count: VIEWPORT_BUS_COUNT,
+    pinFor: (bus, index, list) => pinPosition(bus, index, list),
+  })
   if (!targets.length) {
     map.setCenter(focus)
-    map.setZoom(16)
+    map.setZoom(15)
     onDone?.()
     return () => {}
   }
 
-  const maxZoom = 17
-  const minZoom = 13
   let cancelled = false
   let listener = null
 
@@ -307,7 +294,7 @@ function fitLiveBusView(map, gmaps, buses, center, destination, { onDone } = {})
     const bounds = map.getBounds()
     const allVisible =
       bounds && targets.every(({ pin }) => boundsContainsPadded(bounds, pin, 0.08))
-    if (allVisible || !Number.isFinite(zoom) || zoom <= minZoom) {
+    if (allVisible || !Number.isFinite(zoom) || zoom <= FIT_MIN_ZOOM) {
       map.setCenter(focus)
       onDone?.()
       return
@@ -319,7 +306,7 @@ function fitLiveBusView(map, gmaps, buses, center, destination, { onDone } = {})
 
   gmaps.event.trigger(map, 'resize')
   map.setCenter(focus)
-  map.setZoom(maxZoom)
+  map.setZoom(FIT_MAX_ZOOM)
   listener = gmaps.event.addListenerOnce(map, 'idle', step)
 
   return () => {
@@ -394,12 +381,19 @@ export function GoogleLiveBusMap({ center, destination, buses, onSelect }) {
         const start = centerRef.current || { lat: 17.44, lng: 78.48 }
         mapRef.current = new gmaps.Map(hostRef.current, {
           center: start,
-          zoom: 18,
+          zoom: 15,
+          minZoom: MAP_MIN_ZOOM,
+          maxZoom: MAP_MAX_ZOOM,
           mapId: GOOGLE_MAPS_MAP_ID,
           disableDefaultUI: true,
           zoomControl: false,
           gestureHandling: 'greedy',
           clickableIcons: false,
+          restriction: {
+            // Soft clamp to India region so pinch can't escape to other continents.
+            latLngBounds: { north: 36, south: 6, west: 67, east: 98 },
+            strictBounds: false,
+          },
         })
         setReady(true)
       })
@@ -538,8 +532,10 @@ export function GoogleLiveBusMap({ center, destination, buses, onSelect }) {
       markersByIdRef.current.set(bus.id, handle)
     })
 
+    // Fit on trip `from` — GPS pin updates must not re-zoom.
+    const from = centerRef.current
     const shouldFit =
-      (buses.length || you || destination) &&
+      (buses.length || from || destination) &&
       (!fittedRef.current || (buses.length > 0 && !fittedWithBusesRef.current))
     if (!shouldFit) return undefined
 
@@ -547,12 +543,12 @@ export function GoogleLiveBusMap({ center, destination, buses, onSelect }) {
     let cancelFit = () => {}
     const t1 = window.setTimeout(() => {
       cancelFit()
-      cancelFit = fitLiveBusView(map, gmaps, buses, you, destination) || (() => {})
+      cancelFit = fitLiveBusView(map, gmaps, buses, centerRef.current, destination) || (() => {})
     }, 50)
     const t2 = window.setTimeout(() => {
       cancelFit()
       cancelFit =
-        fitLiveBusView(map, gmaps, buses, you, destination, {
+        fitLiveBusView(map, gmaps, buses, centerRef.current, destination, {
           onDone: () => {
             fittedRef.current = true
             if (busCount > 0) fittedWithBusesRef.current = true
@@ -564,7 +560,7 @@ export function GoogleLiveBusMap({ center, destination, buses, onSelect }) {
       window.clearTimeout(t2)
       cancelFit()
     }
-  }, [ready, buses, you, destination])
+  }, [ready, buses, center, destination])
 
   function locate() {
     const map = mapRef.current
@@ -577,12 +573,13 @@ export function GoogleLiveBusMap({ center, destination, buses, onSelect }) {
         }
         setLiveYou(next)
         map.setCenter(next)
-        map.setZoom(17)
+        map.setZoom(Math.min(17, MAP_MAX_ZOOM))
       },
       () => {
-        if (you) {
-          map.setCenter(you)
-          map.setZoom(17)
+        const from = centerRef.current
+        if (from) {
+          map.setCenter(from)
+          map.setZoom(Math.min(15, MAP_MAX_ZOOM))
         }
       },
       { enableHighAccuracy: true, timeout: 10000 },

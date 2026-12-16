@@ -3,6 +3,15 @@ import { mountLeafletHtmlMarker } from '../../lib/leafletHtmlMarker'
 import { isLiveBusListMapGoogle } from '../../lib/mapProvider'
 import { loadLeaflet, OSM_ATTRIBUTION, OSM_TILE_URL } from '../../lib/osmMaps'
 import { BusRouteMarker } from './BusRouteMarker'
+import {
+  FIT_MAX_ZOOM,
+  FIT_MIN_ZOOM,
+  MAP_MAX_ZOOM,
+  MAP_MIN_ZOOM,
+  metersBetween,
+  nearestBusesForViewport,
+  VIEWPORT_BUS_COUNT,
+} from './liveBusMapViewport'
 import { orientOnRoute } from './routeGeometry'
 
 const GoogleLiveBusMapLazy = lazy(() =>
@@ -101,15 +110,6 @@ function sameStop(a, b) {
   return Math.abs(Number(a.lat) - Number(b.lat)) < 1e-5 && Math.abs(Number(a.lng) - Number(b.lng)) < 1e-5
 }
 
-function metersBetween(a, b) {
-  const dLat = (Number(a.lat) - Number(b.lat)) * 111320
-  const dLng =
-    (Number(a.lng) - Number(b.lng)) *
-    111320 *
-    Math.max(Math.cos((Number(a.lat) * Math.PI) / 180), 0.2)
-  return Math.hypot(dLat, dLng)
-}
-
 /** Stable hash → [0,1) so overlapping boarding pins keep a fixed micro-offset. */
 function unitHash(value) {
   const raw = String(value || '')
@@ -142,33 +142,16 @@ function pinPosition(bus, index, buses) {
   }
 }
 
-/** How many nearest buses to keep in the initial viewport. */
-const VIEWPORT_BUS_COUNT = 5
-
-/** Nearest N buses to the rider (by map pin position). */
-function nearestBuses(buses, center, count = VIEWPORT_BUS_COUNT) {
-  const usable = buses.filter((bus) => Number.isFinite(bus.lat) && Number.isFinite(bus.lng))
-  if (!usable.length) return []
-  const origin = center || usable[0]
-  return usable
-    .map((bus, index) => {
-      const pin = pinPosition(bus, index, usable)
-      return { bus, pin, d: metersBetween(pin, origin) }
-    })
-    .sort((a, b) => a.d - b.d)
-    .slice(0, Math.min(count, usable.length))
-}
-
 /**
- * Keep You centered; zoom out only until ~4–5 nearest buses fit in view.
- * Called after invalidateSize so getBounds() matches the real container.
+ * Center on trip `from`; zoom out only until ~4–5 nearby buses fit (capped).
+ * Device GPS is irrelevant for viewport.
  */
-function fitLiveBusView(map, L, buses, center, destination) {
+function fitLiveBusView(map, L, buses, fromCenter, destination) {
   if (!map || !L) return
 
   const focus =
-    center && Number.isFinite(Number(center.lat)) && Number.isFinite(Number(center.lng))
-      ? { lat: Number(center.lat), lng: Number(center.lng) }
+    fromCenter && Number.isFinite(Number(fromCenter.lat)) && Number.isFinite(Number(fromCenter.lng))
+      ? { lat: Number(fromCenter.lat), lng: Number(fromCenter.lng) }
       : null
 
   if (!focus) {
@@ -178,22 +161,21 @@ function fitLiveBusView(map, L, buses, center, destination) {
     return
   }
 
-  const targets = nearestBuses(buses, focus, VIEWPORT_BUS_COUNT)
+  const targets = nearestBusesForViewport(buses, focus, {
+    count: VIEWPORT_BUS_COUNT,
+    pinFor: (bus, index, list) => pinPosition(bus, index, list),
+  })
   if (!targets.length) {
-    map.setView([focus.lat, focus.lng], 16, { animate: false })
+    map.setView([focus.lat, focus.lng], 15, { animate: false })
     return
   }
 
-  // Start tight on You, then step zoom out until the nearest buses are inside.
-  const maxZoom = 17
-  const minZoom = 13
-  map.setView([focus.lat, focus.lng], maxZoom, { animate: false })
+  map.setView([focus.lat, focus.lng], FIT_MAX_ZOOM, { animate: false })
 
-  for (let zoom = maxZoom; zoom >= minZoom; zoom -= 1) {
+  for (let zoom = FIT_MAX_ZOOM; zoom >= FIT_MIN_ZOOM; zoom -= 1) {
     map.setView([focus.lat, focus.lng], zoom, { animate: false })
     const bounds = map.getBounds()
     if (!bounds) break
-    // Small inset so pins aren't glued to the edge / under chrome.
     const pad = bounds.pad(-0.08)
     const allVisible = targets.every(({ pin }) => pad.contains([pin.lat, pin.lng]))
     if (allVisible) break
@@ -274,11 +256,23 @@ function OsmLiveBusMap({ center, destination, buses, onSelect }) {
       const start = centerRef.current || { lat: 17.44, lng: 78.48 }
       const map = L.map(hostRef.current, {
         center: [start.lat, start.lng],
-        zoom: 18,
+        zoom: 15,
+        minZoom: MAP_MIN_ZOOM,
+        maxZoom: MAP_MAX_ZOOM,
+        // Soft clamp to India — pinch can't escape to other continents.
+        maxBounds: [
+          [6, 67],
+          [36, 98],
+        ],
+        maxBoundsViscosity: 0.85,
         zoomControl: false,
         attributionControl: true,
       })
-      L.tileLayer(OSM_TILE_URL, { attribution: OSM_ATTRIBUTION, maxZoom: 19 }).addTo(map)
+      L.tileLayer(OSM_TILE_URL, {
+        attribution: OSM_ATTRIBUTION,
+        maxZoom: MAP_MAX_ZOOM,
+        minZoom: MAP_MIN_ZOOM,
+      }).addTo(map)
       mapRef.current = map
       requestAnimationFrame(() => {
         map.invalidateSize()
@@ -422,9 +416,10 @@ function OsmLiveBusMap({ center, destination, buses, onSelect }) {
       markersByIdRef.current.set(bus.id, handle)
     })
 
-    // Fit once for You/dest, then again when the first bus list arrives (common race).
+    // Fit once on trip `from` + buses — GPS pin updates must not re-zoom.
+    const from = centerRef.current
     const shouldFit =
-      (buses.length || you || destination) &&
+      (buses.length || from || destination) &&
       (!fittedRef.current || (buses.length > 0 && !fittedWithBusesRef.current))
     map.invalidateSize()
     if (!shouldFit) return undefined
@@ -432,7 +427,7 @@ function OsmLiveBusMap({ center, destination, buses, onSelect }) {
     const busCount = buses.length
     const runFit = () => {
       map.invalidateSize()
-      fitLiveBusView(map, L, buses, you, destination)
+      fitLiveBusView(map, L, buses, centerRef.current, destination)
     }
     runFit()
     const t1 = window.setTimeout(runFit, 50)
@@ -445,7 +440,7 @@ function OsmLiveBusMap({ center, destination, buses, onSelect }) {
       window.clearTimeout(t1)
       window.clearTimeout(t2)
     }
-  }, [ready, buses, you, destination])
+  }, [ready, buses, center, destination])
 
   function locate() {
     const map = mapRef.current
@@ -457,10 +452,11 @@ function OsmLiveBusMap({ center, destination, buses, onSelect }) {
           lng: position.coords.longitude,
         }
         setLiveYou(next)
-        map.setView([next.lat, next.lng], 17)
+        map.setView([next.lat, next.lng], Math.min(17, MAP_MAX_ZOOM))
       },
       () => {
-        if (you) map.setView([you.lat, you.lng], 17)
+        const from = centerRef.current
+        if (from) map.setView([from.lat, from.lng], Math.min(15, MAP_MAX_ZOOM))
       },
       { enableHighAccuracy: true, timeout: 10000 },
     )
