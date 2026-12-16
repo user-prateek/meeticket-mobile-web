@@ -172,7 +172,12 @@ export function orientOnRoute(point, path, { lookAheadM = 28, preferredHeading =
       heading = bearingDeg(snap.point, behind)
       tip = behind
     } else {
+      // Keep heading and tip consistent when reverse walk is unavailable.
       heading = (heading + 180) % 360
+      tip = {
+        lat: snap.point.lat - (ahead.lat - snap.point.lat),
+        lng: snap.point.lng - (ahead.lng - snap.point.lng),
+      }
     }
   }
 
