@@ -13,7 +13,7 @@ const NEARBY_DEFAULTS = {
   radius_km: 5,
   walk_km: 1,
   destination_radius_km: 1,
-  max_boarding_stops: 3,
+  max_boarding_stops: 10,
   max_destination_stops: 3,
   eta_provider: 'osrm',
 }
