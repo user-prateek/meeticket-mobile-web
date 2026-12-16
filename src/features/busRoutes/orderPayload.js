@@ -1,49 +1,10 @@
 import { parseUserQuery } from '../../lib/userContext'
-
-/**
- * POST /api/orders body for livebus. RTC leg_info still uses fixed dummy stops/ids
- * until list/stops APIs feed real values; amount_paise comes from trip.fareInr.
- */
-export const LIVEBUS_DUMMY_ORDER_PAYLOAD = {
-  user_id: '3ef80b62-90fc-47f0-bb9e-b2d6df7161fe',
-  name: 'Test User',
-  email: 'test@example.com',
-  pickup_lat: 17.3924223,
-  pickup_lng: 78.4675956,
-  pickup_place_name: 'Hyderabad Deccan Nampally',
-  drop_lat: 17.4036398,
-  drop_lng: 78.4653197,
-  drop_place_name: 'Lakdi-ka-pul',
-  legs: [
-    {
-      leg_type: 'RTC',
-      leg_info: {
-        source_stop_id: '0Yr3hLAU',
-        destination_stop_id: 'USn7tbeB',
-        route_id: '9Q0BPQFs',
-        travel_date: '2026-11-20',
-        FromLocName: 'NAMPALLY RAILWAY STATION',
-        ToLocName: 'LAKDIKAPOOL',
-        service_category: 'CITY ORDINARY',
-        trip_id: '41986458',
-        trip_instance_id: '41986458@20261120',
-        source_stop_lat: 17.39215949442458,
-        source_stop_lng: 78.47004978666432,
-        destination_stop_lat: 17.403609,
-        destination_stop_lng: 78.464974,
-        ExpectedStartTime: '2026-11-20 12:15:06',
-        ExpectedEndTime: '2026-11-20 12:20:15',
-      },
-      fare_id: '9Q0BPQFs',
-      payment_mode: 'ONLINE',
-    },
-  ],
-}
+import { todayDateString } from '../busTicket/format'
 
 function resolveUserId(fromUrl) {
-  const raw = fromUrl?.userId ?? import.meta.env.VITE_ORDER_USER_ID ?? LIVEBUS_DUMMY_ORDER_PAYLOAD.user_id
+  const raw = fromUrl?.userId ?? import.meta.env.VITE_ORDER_USER_ID ?? ''
   const str = String(raw ?? '').trim()
-  if (!str) return LIVEBUS_DUMMY_ORDER_PAYLOAD.user_id
+  if (!str) return '1'
   if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str)) return str
   return /^\d+$/.test(str) ? Number(str) : str
 }
@@ -54,9 +15,26 @@ function livebusSearch(search) {
   return ''
 }
 
+function pad2(n) {
+  return String(n).padStart(2, '0')
+}
+
+/** Local wall-clock `YYYY-MM-DD HH:mm:ss` for Expected* fields. */
+function orderStamp(date = new Date()) {
+  return `${todayDateString(date)} ${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`
+}
+
+function readCoord(...values) {
+  for (const value of values) {
+    const n = Number(value)
+    if (Number.isFinite(n)) return n
+  }
+  return null
+}
+
 /**
- * Clone dummy payload; amount from trip.fareInr × seats (INR → paise).
- * Mobile is taken only from the livebus URL (`mobile` / `phone` / `phone_number`).
+ * Livebus create-order body from summary trip + URL (`mobile` required).
+ * Stop / route ids and names come from ETA + query — no dummy Nampally payload.
  */
 export function buildLiveBusOrderPayload({ seats = 1, trip, search } = {}) {
   const count = Math.max(1, Number(seats) || 1)
@@ -64,41 +42,84 @@ export function buildLiveBusOrderPayload({ seats = 1, trip, search } = {}) {
   if (!Number.isFinite(unitInr) || unitInr <= 0) {
     throw new Error('Fare is unavailable')
   }
+
   const fromUrl = parseUserQuery(livebusSearch(search)) || {}
   const mobile = String(fromUrl.mobile || '').trim()
   if (!mobile) {
     throw new Error('Mobile number is required in the URL')
   }
-  const amountPaise = Math.round(unitInr * 100) * count
-  const base = LIVEBUS_DUMMY_ORDER_PAYLOAD
-  const leg = base.legs[0]
+
+  const sourceStopId = String(trip?.boardingStopId || '').trim()
+  const destinationStopId = String(trip?.alightingStopId || '').trim()
+  const routeId = String(trip?.routeId || '').trim()
+  if (!sourceStopId || !destinationStopId) {
+    throw new Error('Boarding and alighting stops are required')
+  }
+  if (!routeId) {
+    throw new Error('Route id is required')
+  }
+
+  const boardLat = readCoord(trip?.boardingLat)
+  const boardLng = readCoord(trip?.boardingLng)
+  const alightLat = readCoord(trip?.alightingLat)
+  const alightLng = readCoord(trip?.alightingLng)
+  if (boardLat == null || boardLng == null || alightLat == null || alightLng == null) {
+    throw new Error('Stop coordinates are required')
+  }
+
+  const boardName = String(trip?.boardingStop || trip?.fromPlace || '').trim()
+  const alightName = String(trip?.alightingStop || trip?.toPlace || '').trim()
+  if (!boardName || !alightName) {
+    throw new Error('Stop names are required')
+  }
+
+  const tripId = String(trip?.tripId || '').trim()
+  const date = todayDateString()
+  const compactDate = date.replace(/-/g, '')
+  const start = new Date()
+  const end = new Date(start.getTime() + 20 * 60 * 1000)
   const routeCode = String(trip?.code || '').trim()
   const routeName = String(trip?.routeName || routeCode || '').trim()
   const category = String(trip?.category || '').trim()
-  const board = String(trip?.boardingStop || '').trim()
-  const alight = String(trip?.alightingStop || '').trim()
+  const amountPaise = Math.round(unitInr * 100) * count
 
   return {
-    ...base,
     user_id: resolveUserId(fromUrl),
-    name: fromUrl.name || import.meta.env.VITE_ORDER_USER_NAME || base.name,
+    name: fromUrl.name || import.meta.env.VITE_ORDER_USER_NAME || 'Guest',
     mobile,
-    email: fromUrl.email || import.meta.env.VITE_ORDER_USER_EMAIL || base.email,
-    pickup_place_name: board || base.pickup_place_name,
-    drop_place_name: alight || base.drop_place_name,
+    email: fromUrl.email || import.meta.env.VITE_ORDER_USER_EMAIL || '',
+    pickup_lat: boardLat,
+    pickup_lng: boardLng,
+    pickup_place_name: boardName,
+    drop_lat: alightLat,
+    drop_lng: alightLng,
+    drop_place_name: alightName,
     legs: [
       {
-        ...leg,
+        leg_type: 'RTC',
+        fare_id: routeId,
         leg_info: {
-          ...leg.leg_info,
+          source_stop_id: sourceStopId,
+          destination_stop_id: destinationStopId,
+          route_id: routeId,
+          travel_date: date,
+          FromLocName: boardName,
+          ToLocName: alightName,
+          service_category: category || undefined,
+          trip_id: tripId || undefined,
+          trip_instance_id: tripId ? `${tripId}@${compactDate}` : undefined,
+          source_stop_lat: boardLat,
+          source_stop_lng: boardLng,
+          destination_stop_lat: alightLat,
+          destination_stop_lng: alightLng,
+          ExpectedStartTime: orderStamp(start),
+          ExpectedEndTime: orderStamp(end),
           adult_count: count,
           ...(routeName ? { route_name: routeName } : {}),
           ...(routeCode ? { bus_number: routeCode } : {}),
-          ...(category ? { service_category: category } : {}),
-          ...(board ? { FromLocName: board } : {}),
-          ...(alight ? { ToLocName: alight } : {}),
         },
         amount_paise: amountPaise,
+        payment_mode: 'ONLINE',
       },
     ],
   }

@@ -53,6 +53,13 @@ export function mapRouteCheckout(detail, query = {}) {
   const toPlace =
     titleLabel(query.toPlace) || titleLabel(detail?.toPlace) || destName
 
+  const boardingStopId = String(
+    board?.id || query.fromStopId || detail?.boardingStop?.id || '',
+  ).trim()
+  const alightingStopId = String(
+    alight?.id || query.toStopId || query.dropStopId || detail?.alightingStop?.id || '',
+  ).trim()
+
   return {
     routeId: String(query.routeId || detail?.routeId || ''),
     vehicleId: String(query.vehicleId || detail?.vehicleNo || ''),
@@ -64,8 +71,14 @@ export function mapRouteCheckout(detail, query = {}) {
     fareInr,
     fromPlace,
     toPlace,
+    boardingStopId,
+    alightingStopId,
     boardingStop: board?.name || detail?.boardingName || '',
     alightingStop: alight?.name || detail?.alightingName || '',
+    boardingLat: board?.lat ?? null,
+    boardingLng: board?.lng ?? null,
+    alightingLat: alight?.lat ?? null,
+    alightingLng: alight?.lng ?? null,
     legs: [
       {
         id: 'source',
