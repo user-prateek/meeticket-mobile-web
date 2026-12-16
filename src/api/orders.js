@@ -774,7 +774,7 @@ export async function buildOrderPayload({ journey, trip, lastMile, selectedVehic
   return compactRecord({
     user_id: resolveUserId(profile),
     name: profile.name || import.meta.env.VITE_ORDER_USER_NAME || 'Test User',
-    mobile: profile.mobile || import.meta.env.VITE_ORDER_USER_MOBILE || '8755993810',
+    mobile: profile.mobile || import.meta.env.VITE_ORDER_USER_MOBILE || '',
     email: profile.email || import.meta.env.VITE_ORDER_USER_EMAIL || 'test@example.com',
     platform: platform || undefined,
     ...pickupDrop,
@@ -851,7 +851,7 @@ export async function buildDropOrderPayload({ journey, trip, lastMile, selectedV
   return compactRecord({
     user_id: resolveUserId(profile),
     name: profile.name || import.meta.env.VITE_ORDER_USER_NAME || 'Test User',
-    mobile: profile.mobile || import.meta.env.VITE_ORDER_USER_MOBILE || '8755993810',
+    mobile: profile.mobile || import.meta.env.VITE_ORDER_USER_MOBILE || '',
     email: profile.email || import.meta.env.VITE_ORDER_USER_EMAIL || 'test@example.com',
     platform: platform || undefined,
     ...pickupDrop,
@@ -1084,9 +1084,12 @@ export function normalizePgStatusResponse(data, { orderId } = {}) {
   }
 }
 
-/** Keep polling while backend is still booking one or more legs. */
+/** Keep polling while backend is still booking, or Ola cab is waiting for a driver. */
 export function shouldContinuePgPolling(pgStatus) {
-  return pgStatus?.ispolling === true || pgStatus?.ispolling === 'true'
+  if (pgStatus?.ispolling === true || pgStatus?.ispolling === 'true') return true
+  // Backend often clears ispolling once payment/legs confirm, before Ola assigns a driver.
+  const bookings = Array.isArray(pgStatus?.bookings) ? pgStatus.bookings : []
+  return bookings.some((leg) => isOlaCabAwaitingDriver(leg))
 }
 
 export function isPgPaymentFailed(pgStatus) {

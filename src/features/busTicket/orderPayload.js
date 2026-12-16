@@ -26,7 +26,7 @@ export function buildBusTicketOrderPayload(draft, user = getUserContext()) {
   return {
     user_id: resolveUserId(profile),
     name: profile.name || import.meta.env.VITE_ORDER_USER_NAME || 'Test User',
-    mobile: profile.mobile || import.meta.env.VITE_ORDER_USER_MOBILE || '8755993810',
+    mobile: profile.mobile || import.meta.env.VITE_ORDER_USER_MOBILE || '',
     email: profile.email || import.meta.env.VITE_ORDER_USER_EMAIL || 'test@example.com',
     pickup_lat: Number(source.stop_lat),
     pickup_lng: Number(source.stop_lon),

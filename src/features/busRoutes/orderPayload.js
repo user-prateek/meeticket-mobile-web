@@ -1,11 +1,12 @@
+import { parseUserQuery } from '../../lib/userContext'
+
 /**
- * Exact POST /api/orders body for livebus mock until list/stops APIs feed real leg_info.
- * Signature matches journey create-order; only the RTC leg_info values are fixed dummy.
+ * POST /api/orders body for livebus. RTC leg_info still uses fixed dummy stops/ids
+ * until list/stops APIs feed real values; amount_paise comes from trip.fareInr.
  */
 export const LIVEBUS_DUMMY_ORDER_PAYLOAD = {
   user_id: '3ef80b62-90fc-47f0-bb9e-b2d6df7161fe',
   name: 'Test User',
-  mobile: '8755993810',
   email: 'test@example.com',
   pickup_lat: 17.3924223,
   pickup_lng: 78.4675956,
@@ -34,22 +35,43 @@ export const LIVEBUS_DUMMY_ORDER_PAYLOAD = {
         ExpectedEndTime: '2026-11-20 12:20:15',
       },
       fare_id: '9Q0BPQFs',
-      amount_paise: 1500,
       payment_mode: 'ONLINE',
     },
   ],
 }
 
+function resolveUserId(fromUrl) {
+  const raw = fromUrl?.userId ?? import.meta.env.VITE_ORDER_USER_ID ?? LIVEBUS_DUMMY_ORDER_PAYLOAD.user_id
+  const str = String(raw ?? '').trim()
+  if (!str) return LIVEBUS_DUMMY_ORDER_PAYLOAD.user_id
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str)) return str
+  return /^\d+$/.test(str) ? Number(str) : str
+}
+
+function livebusSearch(search) {
+  if (search != null && String(search).trim() !== '') return search
+  if (typeof window !== 'undefined') return window.location.search
+  return ''
+}
+
 /**
- * Clone dummy payload; scale ONLINE amount by seats when summary stepper changes.
- * When `trip` is present, stamp route number + bus type so pg/status / ticket can show
- * "505 DELUXE" (route_name / bus_number + service_category).
+ * Clone dummy payload; amount from trip.fareInr × seats (INR → paise).
+ * Mobile is taken only from the livebus URL (`mobile` / `phone` / `phone_number`).
  */
-export function buildLiveBusOrderPayload({ seats = 1, trip } = {}) {
+export function buildLiveBusOrderPayload({ seats = 1, trip, search } = {}) {
   const count = Math.max(1, Number(seats) || 1)
+  const unitInr = Number(trip?.fareInr)
+  if (!Number.isFinite(unitInr) || unitInr <= 0) {
+    throw new Error('Fare is unavailable')
+  }
+  const fromUrl = parseUserQuery(livebusSearch(search)) || {}
+  const mobile = String(fromUrl.mobile || '').trim()
+  if (!mobile) {
+    throw new Error('Mobile number is required in the URL')
+  }
+  const amountPaise = Math.round(unitInr * 100) * count
   const base = LIVEBUS_DUMMY_ORDER_PAYLOAD
   const leg = base.legs[0]
-  const unitPaise = Number(leg.amount_paise) || 0
   const routeCode = String(trip?.code || '').trim()
   const routeName = String(trip?.routeName || routeCode || '').trim()
   const category = String(trip?.category || '').trim()
@@ -58,6 +80,10 @@ export function buildLiveBusOrderPayload({ seats = 1, trip } = {}) {
 
   return {
     ...base,
+    user_id: resolveUserId(fromUrl),
+    name: fromUrl.name || import.meta.env.VITE_ORDER_USER_NAME || base.name,
+    mobile,
+    email: fromUrl.email || import.meta.env.VITE_ORDER_USER_EMAIL || base.email,
     pickup_place_name: board || base.pickup_place_name,
     drop_place_name: alight || base.drop_place_name,
     legs: [
@@ -72,7 +98,7 @@ export function buildLiveBusOrderPayload({ seats = 1, trip } = {}) {
           ...(board ? { FromLocName: board } : {}),
           ...(alight ? { ToLocName: alight } : {}),
         },
-        amount_paise: unitPaise * count,
+        amount_paise: amountPaise,
       },
     ],
   }

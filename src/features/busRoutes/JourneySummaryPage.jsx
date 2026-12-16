@@ -194,7 +194,7 @@ export function JourneySummaryPage() {
     setBooking(true)
     setBookError('')
     try {
-      const payload = buildLiveBusOrderPayload({ seats, trip })
+      const payload = buildLiveBusOrderPayload({ seats, trip, search: query.raw })
       const order = await createOrderAndInitiatePg(payload)
       setOrder(order)
       navigate('/payment?flow=livebus', { replace: true })
@@ -204,7 +204,9 @@ export function JourneySummaryPage() {
     }
   }
 
-  const fare = trip ? trip.fareInr * seats : 0
+  const unitFare = Number(trip?.fareInr)
+  const hasFare = Number.isFinite(unitFare) && unitFare > 0
+  const fare = hasFare ? unitFare * seats : 0
   const legs = trip?.legs || []
 
   return (
@@ -303,8 +305,12 @@ export function JourneySummaryPage() {
       </div>
       {trip ? (
         <div className="js-bar">
-          <button type="button" className="js-book" onClick={book} disabled={booking}>
-            {booking ? 'Starting checkout…' : `Book Bus Ticket @ ₹${fare}`}
+          <button type="button" className="js-book" onClick={book} disabled={booking || !hasFare}>
+            {booking
+              ? 'Starting checkout…'
+              : hasFare
+                ? `Book Bus Ticket @ ₹${fare}`
+                : 'Fare unavailable'}
           </button>
         </div>
       ) : null}
