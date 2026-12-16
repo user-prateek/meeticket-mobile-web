@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useSetAtom } from 'jotai'
 import { useAppNavigate } from '../../hooks/useAppNavigate'
+import { GOTO_HOME_PATH } from '../../lib/appContext'
 import { showAlertAtom } from '../../store/alert'
 import { fetchVehicleStops, readBusTicketQuery } from './api'
 import { pickBoardingStop } from './boardingStop'
@@ -130,7 +131,7 @@ export function BusTicketStopsPage() {
       setPanel('done')
       return
     }
-    navigate(-1)
+    navigate(GOTO_HOME_PATH, { replace: true })
   }
 
   const code = routeCode(trip?.routeName)
