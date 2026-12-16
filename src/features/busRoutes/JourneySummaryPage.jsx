@@ -182,14 +182,20 @@ export function JourneySummaryPage() {
   function goBack() {
     const params = new URLSearchParams(query.raw)
     params.delete('seats')
+    params.delete('view')
     navigate(`/livebus/route?${params}`)
   }
 
-  /** Livebus: pencil on boarding/alighting → `/livebus/route` Stops View (not Map View). */
+  /** Livebus: pencil → open route Stops View once (session flag; survives App URL cleanup). */
   function editStop() {
     const params = new URLSearchParams(query.raw)
     params.delete('seats')
-    params.set('view', 'stops')
+    params.delete('view')
+    try {
+      sessionStorage.setItem('mt:livebus-view', 'stops')
+    } catch {
+      /* private mode */
+    }
     navigate(`/livebus/route?${params}`)
   }
 
