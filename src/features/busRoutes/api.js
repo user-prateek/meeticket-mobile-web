@@ -1,6 +1,7 @@
 import { GetRequest } from '../../api/client'
 import { tgsrtcBaseUrl, urls } from '../../api/config'
 import { fetchOrderPgStatus } from '../../api/orders'
+import { liveBusEtaProvider } from '../../lib/mapProvider'
 import { mapNearbyBus } from './mapBusRoutes'
 import { mapRouteCheckout } from './mapCheckout'
 import { mapPgStatusToLiveBusTicket } from './mapPgTicket'
@@ -15,7 +16,9 @@ const NEARBY_DEFAULTS = {
   destination_radius_km: 3,
   max_boarding_stops: 10,
   max_destination_stops: 3,
-  eta_provider: 'osrm',
+  get eta_provider() {
+    return liveBusEtaProvider()
+  },
 }
 
 /**
@@ -73,7 +76,8 @@ export async function fetchBusRouteOptions(
 
 /**
  * Live vehicle ETA + stop list for route detail.
- * GET /vehicles/{vehicleId}/eta?cust_lat&cust_lon&drop_stop_id&eta_provider=osrm
+ * GET /vehicles/{vehicleId}/eta?cust_lat&cust_lon&drop_stop_id&eta_provider=
+ * (`VITE_LIVEBUS_ROUTE_PROVIDER`, default osrm)
  *
  * `anyDest`: list had no destination_stop — alighting expands to route end after ETA.
  */
@@ -96,7 +100,7 @@ export async function fetchRouteDetail(
       cust_lat: custLat,
       cust_lon: custLon,
       drop_stop_id: dropStopId,
-      eta_provider: 'osrm',
+      eta_provider: liveBusEtaProvider(),
     },
     { signal },
   )

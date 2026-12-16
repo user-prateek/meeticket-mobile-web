@@ -1,6 +1,6 @@
 import { walkerPassDefaultParkId, urls } from './config'
 import { GetRequest, PostRequest } from './client'
-import { getUserContext } from '../lib/userContext'
+import { getUserContext, resolveEntryUserId } from '../lib/userContext'
 import annualImg from '../features/walkerPass/assets/annual.png'
 import monthlyImg from '../features/walkerPass/assets/monthly.png'
 import halfYearlyImg from '../features/walkerPass/assets/half-yearly.png'
@@ -48,10 +48,10 @@ export function walkerPassAuthHeaders(extra = {}) {
   }
 }
 
-/** Prefer session `userId`, else JWT `UserId` claim. */
+/** Prefer URL/session `userId`, then env fallback, else JWT `UserId` claim. */
 export function getWalkerPassCustomerId() {
-  const fromSession = String(getUserContext()?.userId || '').trim()
-  if (fromSession) return fromSession
+  const fromEntry = resolveEntryUserId()
+  if (fromEntry) return fromEntry
   const token = getWalkerPassBearerToken()
   if (!token) return ''
   try {

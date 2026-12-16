@@ -1,10 +1,12 @@
-import { getUserContext } from '../../lib/userContext'
+import { getUserContext, resolveEntryUserId } from '../../lib/userContext'
 import { orderDateTime, todayDateString } from './format'
 
+/** URL / in-memory userId first; VITE_ORDER_USER_ID temporary fallback. */
 function resolveUserId(profile) {
-  const raw = profile?.userId ?? import.meta.env.VITE_ORDER_USER_ID ?? '1'
-  const str = String(raw ?? '').trim()
-  if (!str) return '1'
+  const str = resolveEntryUserId(profile?.userId)
+  if (!str) {
+    throw new Error('Missing user_id — open with ?user_id=… in the URL')
+  }
   if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str)) return str
   return /^\d+$/.test(str) ? Number(str) : str
 }
@@ -22,9 +24,10 @@ export function buildBusTicketOrderPayload(draft, user = getUserContext()) {
   const compactDate = date.replace(/-/g, '')
   const tripId = String(draft.tripId || source.trip_id || '')
   const amountInr = fare * seats
+  const userId = resolveUserId(profile)
 
   return {
-    user_id: resolveUserId(profile),
+    user_id: userId,
     name: profile.name || import.meta.env.VITE_ORDER_USER_NAME || 'Test User',
     mobile: profile.mobile || import.meta.env.VITE_ORDER_USER_MOBILE || '',
     email: profile.email || import.meta.env.VITE_ORDER_USER_EMAIL || 'test@example.com',

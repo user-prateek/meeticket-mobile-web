@@ -1,8 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { mountLeafletHtmlMarker } from '../../lib/leafletHtmlMarker'
+import { isLiveBusListMapGoogle } from '../../lib/mapProvider'
 import { loadLeaflet, OSM_ATTRIBUTION, OSM_TILE_URL } from '../../lib/osmMaps'
 import { BusRouteMarker } from './BusRouteMarker'
 import { orientOnRoute } from './routeGeometry'
+
+const GoogleLiveBusMapLazy = lazy(() =>
+  import('./LiveBusMapGoogle').then((mod) => ({ default: mod.GoogleLiveBusMap })),
+)
 
 /** Build a short path for list-map orientation: GPS crumbs, else bus → destination. */
 function busOrientationPath(bus) {
@@ -468,5 +473,25 @@ export function LiveBusMap({ center, destination, buses = [], onSelect }) {
     const alight = point(destination)
     return alight ? { ...alight, name: destName } : null
   }, [destination?.lat, destination?.lng, destName])
+
+  if (isLiveBusListMapGoogle()) {
+    return (
+      <Suspense
+        fallback={
+          <div className="br-map">
+            <div className="br-map__canvas" />
+          </div>
+        }
+      >
+        <GoogleLiveBusMapLazy
+          center={focus}
+          destination={dropoff}
+          buses={buses}
+          onSelect={onSelect}
+        />
+      </Suspense>
+    )
+  }
+
   return <OsmLiveBusMap center={focus} destination={dropoff} buses={buses} onSelect={onSelect} />
 }

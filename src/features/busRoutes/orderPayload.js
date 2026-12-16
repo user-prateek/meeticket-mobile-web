@@ -1,10 +1,12 @@
-import { parseUserQuery } from '../../lib/userContext'
+import { parseUserQuery, resolveEntryUserId } from '../../lib/userContext'
 import { todayDateString } from '../busTicket/format'
 
+/** URL / in-memory `user_id` first; VITE_ORDER_USER_ID temporary fallback. */
 function resolveUserId(fromUrl) {
-  const raw = fromUrl?.userId ?? import.meta.env.VITE_ORDER_USER_ID ?? ''
-  const str = String(raw ?? '').trim()
-  if (!str) return '1'
+  const str = resolveEntryUserId(fromUrl?.userId)
+  if (!str) {
+    throw new Error('Missing user_id — open with ?user_id=… in the URL')
+  }
   if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str)) return str
   return /^\d+$/.test(str) ? Number(str) : str
 }

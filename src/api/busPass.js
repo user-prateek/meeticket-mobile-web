@@ -1,6 +1,6 @@
 import { busPassDistrictId, urls } from './config'
 import { GetRequest, PostRequest } from './client'
-import { getUserContext } from '../lib/userContext'
+import { getUserContext, resolveEntryUserId } from '../lib/userContext'
 
 const SELECTED_PASS_KEY = 'mt:bus-pass:selected'
 const OWNED_PASS_KEY = 'mt:bus-pass:owned'
@@ -227,7 +227,7 @@ export async function checkPassTypeEligibility(passTypeId, { signal } = {}) {
     throw new Error('Bus Pass API is not configured (VITE_BUS_PASS_BASE_URL)')
   }
 
-  const userId = String(getUserContext()?.userId || '').trim()
+  const userId = resolveEntryUserId()
   if (!userId) {
     throw new Error('Missing user_id — open Bus Pass with ?user_id=…&mbt=…')
   }
@@ -426,7 +426,7 @@ export async function initiatePassPayment(
   }
 
   const user = getUserContext() || {}
-  const userId = String(user.userId || '').trim()
+  const userId = resolveEntryUserId(user.userId)
   const mobileNumber = String(form?.mobile || user.mobile || '').trim()
   if (!userId) throw new Error('Missing user_id — open Bus Pass with ?user_id=…&mbt=…')
   if (!mobileNumber) throw new Error('Mobile number is required')
@@ -509,7 +509,7 @@ export async function saveCardPaymentTransactionsWeb(
   if (!urls.busPassSaveCardPaymentWeb) {
     throw new Error('Bus Pass API is not configured (VITE_BUS_PASS_BASE_URL)')
   }
-  const uid = String(userId || getUserContext()?.userId || '').trim()
+  const uid = resolveEntryUserId(userId)
   const oid = String(orderId || '').trim()
   if (!oid) throw new Error('Missing OrderId')
   if (!uid) throw new Error('Missing UserId')
@@ -619,7 +619,7 @@ export async function insertGeneralPassData(
   if (!urls.busPassInsertGeneral) {
     throw new Error('Bus Pass API is not configured (VITE_BUS_PASS_BASE_URL)')
   }
-  const userId = String(getUserContext()?.userId || '').trim()
+  const userId = resolveEntryUserId()
   if (!userId) throw new Error('Missing user_id')
 
   const payload = {
@@ -710,7 +710,7 @@ export async function fetchPassDetailsByPassId(
   if (!urls.busPassDetailsByPassId) {
     throw new Error('Bus Pass API is not configured (VITE_BUS_PASS_BASE_URL)')
   }
-  const uid = String(userId || getUserContext()?.userId || '').trim()
+  const uid = resolveEntryUserId(userId)
   return GetRequest(
     urls.busPassDetailsByPassId,
     { passId, userId: uid },
@@ -728,7 +728,7 @@ export async function fetchTicketAndPassDetailsById(
   if (!urls.busPassTicketAndPassById) {
     throw new Error('Bus Pass API is not configured (VITE_BUS_PASS_BASE_URL)')
   }
-  const uid = String(userId || getUserContext()?.userId || '').trim()
+  const uid = resolveEntryUserId(userId)
   return GetRequest(
     urls.busPassTicketAndPassById,
     { id, userId: uid },
@@ -1004,7 +1004,7 @@ export async function fetchUserPassHistory({ signal } = {}) {
   if (!urls.busPassUserHistoryNew) {
     throw new Error('Bus Pass API is not configured (VITE_BUS_PASS_BASE_URL)')
   }
-  const userId = String(getUserContext()?.userId || '').trim()
+  const userId = resolveEntryUserId()
   if (!userId) throw new Error('Missing user_id — open Bus Pass with ?user_id=…&mbt=…')
 
   const data = await GetRequest(
@@ -1028,7 +1028,7 @@ export async function fetchUserPassHistoryDetail(passId, { signal } = {}) {
   if (!urls.busPassUserHistory) {
     throw new Error('Bus Pass API is not configured (VITE_BUS_PASS_BASE_URL)')
   }
-  const userId = String(getUserContext()?.userId || '').trim()
+  const userId = resolveEntryUserId()
   if (!userId) throw new Error('Missing user_id')
 
   const data = await GetRequest(
@@ -1049,7 +1049,7 @@ export async function fetchUserPassSummary({ signal } = {}) {
   if (!urls.busPassUserSummary) {
     throw new Error('Bus Pass API is not configured (VITE_BUS_PASS_BASE_URL)')
   }
-  const userId = String(getUserContext()?.userId || '').trim()
+  const userId = resolveEntryUserId()
   if (!userId) throw new Error('Missing user_id')
   return GetRequest(
     `${urls.busPassUserSummary}/${encodeURIComponent(userId)}?`,
@@ -1089,7 +1089,7 @@ export async function fetchRenewalPassAmount(passType, { signal } = {}) {
 export async function startBusPassRenewal(ownedPass, { signal } = {}) {
   if (!ownedPass?.passTypeId) throw new Error('Pass type is missing for renewal')
   const user = getUserContext() || {}
-  const userId = String(user.userId || '').trim()
+  const userId = resolveEntryUserId(user.userId)
   if (!userId) throw new Error('Missing user_id — open with ?user_id=…&mbt=…')
 
   const amountInfo = await fetchRenewalPassAmount(ownedPass.passTypeId, { signal })

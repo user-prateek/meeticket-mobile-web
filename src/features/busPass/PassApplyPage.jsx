@@ -11,7 +11,7 @@ import {
   readSelectedPass,
   rememberPendingBusPassPayment,
 } from '../../api/busPass'
-import { getUserContext } from '../../lib/userContext'
+import { getUserContext, resolveEntryUserId } from '../../lib/userContext'
 import { BackIcon } from '../../components/icons'
 import { useAppNavigate } from '../../hooks/useAppNavigate'
 import { useAppSession } from '../../hooks/useAppSession'
@@ -249,7 +249,7 @@ export function PassApplyPage() {
         callbackUrl: result.callbackUrl,
         form,
         profileImgUrl: result.profileImgUrl,
-        userId: String(getUserContext()?.userId || '').trim(),
+        userId: resolveEntryUserId(),
         isRenewal: false,
       })
       navigate(`/bus-pass/payment?type=${encodeURIComponent(passTypeId)}`)

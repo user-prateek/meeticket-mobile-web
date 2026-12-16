@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { fetchGoogleDrivingRouteVia } from '../../lib/googleMaps'
 import { mountLeafletHtmlMarker } from '../../lib/leafletHtmlMarker'
+import { isLiveBusRouteRouterGoogle } from '../../lib/mapProvider'
 import {
   fetchOsmDrivingRouteVia,
   loadLeaflet,
@@ -8,6 +10,13 @@ import {
 } from '../../lib/osmMaps'
 import { BusRouteMarker } from './BusRouteMarker'
 import { haversineM, orientOnRoute } from './routeGeometry'
+
+async function fetchRoutePath(waypoints) {
+  if (isLiveBusRouteRouterGoogle()) {
+    return fetchGoogleDrivingRouteVia(waypoints)
+  }
+  return fetchOsmDrivingRouteVia(waypoints)
+}
 
 /** Route start — plain blue circle (no vehicle glyph). */
 function StartPin() {
@@ -61,7 +70,7 @@ const MOVE_MS = 900
  * Map plot (reference):
  * 1. first stop (min stop_sequence) highlighted
  * 2. intermediate stops as regular dots
- * 3. OSRM driving path through stops in sequence order
+ * 3. Road path through stops (`VITE_LIVEBUS_ROUTE_PROVIDER`: osrm | google)
  * 4. last stop (max stop_sequence) highlighted
  * 5. bus at last is_crossed stop (animated on poll)
  */
@@ -228,11 +237,11 @@ export function RouteLineMap({
       let pathPoints = waypoints
       if (waypoints.length > 1) {
         try {
-          const route = await fetchOsmDrivingRouteVia(waypoints)
+          const route = await fetchRoutePath(waypoints)
           if (!cancelled && route?.path?.length) pathPoints = route.path
         } catch (error) {
           if (import.meta.env.DEV) {
-            console.warn('[livebus] OSRM road route unavailable', error)
+            console.warn('[livebus] road route unavailable', error)
           }
         }
       }

@@ -8,6 +8,7 @@ import {
 } from './orders'
 import { dedupeInFlight } from '../lib/dedupeRequest'
 import { MAP_NATIVE_INTERCEPT } from '../lib/mapGuide'
+import { resolveEntryUserId } from '../lib/userContext'
 
 const STORE_KEY = 'mt:exhibition:bookings'
 export const EXHIBITION_MAX_TICKETS = 10
@@ -223,7 +224,7 @@ export async function createExhibitionOrder(
   const totals = exhibitionTotals({ tickets })
   const base = {
     mobile: String(mobile || '').trim(),
-    userId: String(userId || '').trim(),
+    userId: resolveEntryUserId(userId),
     tickets: totals.tickets,
     amount: totals.amount,
     venue: EXHIBITION.venue,

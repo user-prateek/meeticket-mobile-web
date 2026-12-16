@@ -3,7 +3,7 @@ import { olaAffiliateUid, ordersApiKey, ordersBaseUrl, urls } from './config'
 import { isPayAtPickupVehicle } from '../constants/lastMile'
 import { getAppContext } from '../lib/appContext'
 import { getOlaAccessToken } from '../lib/olaToken'
-import { getUserContext } from '../lib/userContext'
+import { getUserContext, resolveEntryUserId } from '../lib/userContext'
 import { dedupeInFlight } from '../lib/dedupeRequest'
 import { fetchDrivingEtaMinutes } from '../lib/drivingEta'
 
@@ -33,10 +33,15 @@ function inrToPaise(inr) {
   return Math.round(value * 100)
 }
 
+/**
+ * user_id: explicit → live URL → in-memory entry cache → VITE_ORDER_USER_ID (temporary).
+ * Prefer always passing ?user_id= on the WebView entry URL (not sessionStorage).
+ */
 function resolveUserId(profile) {
-  const raw = profile?.userId ?? import.meta.env.VITE_ORDER_USER_ID ?? '1'
-  if (raw == null || raw === '') return '1'
-  const str = String(raw).trim()
+  const str = resolveEntryUserId(profile?.userId)
+  if (!str) {
+    throw new Error('Missing user_id — open with ?user_id=… in the URL')
+  }
   if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str)) {
     return str
   }
@@ -1372,8 +1377,8 @@ export async function createOrderAndInitiatePg(payload, { signal, journeyId } = 
 }
 
 export function userBookingsUrl(userId) {
-  const id = resolveUserId({ userId })
-  if (!ordersBaseUrl || id == null || id === '') return ''
+  const id = resolveEntryUserId(userId)
+  if (!ordersBaseUrl || !id) return ''
   return `${ordersBaseUrl}/api/users/${encodeURIComponent(id)}/bookings`
 }
 

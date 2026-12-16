@@ -11,7 +11,7 @@ import {
 } from '../../api/exhibition'
 import { useAppNavigate } from '../../hooks/useAppNavigate'
 import { useAppSession } from '../../hooks/useAppSession'
-import { parseUserQuery } from '../../lib/userContext'
+import { parseUserQuery, resolveEntryUserId } from '../../lib/userContext'
 import { orderAtom } from '../../store/journey'
 import {
   ArrowBackIcon,
@@ -78,7 +78,7 @@ export function ExhibitionPage() {
   const location = useLocation()
   const fromQuery = parseUserQuery(location.search)
   // user_id + mobile come from the entry URL, captured into the session — not editable.
-  const userId = String(user?.userId || fromQuery?.userId || '').trim()
+  const userId = resolveEntryUserId(user?.userId || fromQuery?.userId)
   const rawMobile = user?.mobile || fromQuery?.mobile || ''
   const mobile = String(rawMobile).replace(/\D/g, '').slice(-10)
   const [tickets, setTickets] = useState(1)

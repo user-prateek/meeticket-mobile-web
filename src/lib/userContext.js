@@ -1,11 +1,25 @@
 const USER_KEY = 'mt:user:v1'
 
+/** In-memory only — never written to sessionStorage. */
+let entryUserId = ''
+
 function firstParam(params, keys) {
   for (const key of keys) {
     const value = params.get(key)
     if (value != null && value !== '') return value
   }
   return null
+}
+
+function rememberEntryUserId(value) {
+  const id = String(value || '').trim()
+  if (id) entryUserId = id
+  return entryUserId
+}
+
+/** Last `user_id` seen on an entry URL (SPA lifetime). */
+export function getEntryUserId() {
+  return entryUserId
 }
 
 /**
@@ -38,26 +52,44 @@ export function parseUserQuery(source) {
   return Object.keys(partial).length ? partial : null
 }
 
-/** @returns {{ userId?: string, mobile?: string, name?: string, email?: string, metroBearerToken?: string } | null} */
+function omitUserId(profile) {
+  if (!profile || typeof profile !== 'object') return profile
+  const { userId: _drop, ...rest } = profile
+  return rest
+}
+
+function writeUserContext(profile) {
+  if (typeof sessionStorage === 'undefined') return profile
+  const safe = omitUserId(profile) || {}
+  sessionStorage.setItem(USER_KEY, JSON.stringify(safe))
+  return safe
+}
+
+/** @returns {{ mobile?: string, name?: string, email?: string, metroBearerToken?: string } | null} */
 export function loadUserContext() {
   if (typeof sessionStorage === 'undefined') return null
   try {
     const raw = sessionStorage.getItem(USER_KEY)
-    return raw ? JSON.parse(raw) : null
+    if (!raw) return null
+    return omitUserId(JSON.parse(raw))
   } catch {
     return null
   }
 }
 
-/** Merge URL user fields into sessionStorage (keeps existing values when omitted). */
+/**
+ * Merge URL user fields into sessionStorage (keeps existing values when omitted).
+ * `user_id` is remembered in memory only — not written to sessionStorage.
+ */
 export function captureUserFromSearch(search = '') {
   if (typeof sessionStorage === 'undefined') return null
   const parsed = parseUserQuery(search)
+  if (parsed?.userId) rememberEntryUserId(parsed.userId)
   if (!parsed) return loadUserContext()
 
   const prev = loadUserContext() || {}
-  const next = { ...prev, ...parsed }
-  sessionStorage.setItem(USER_KEY, JSON.stringify(next))
+  const { userId: _fromUrl, ...restParsed } = parsed
+  const next = writeUserContext({ ...prev, ...restParsed })
   return next
 }
 
@@ -65,15 +97,54 @@ export function getUserContext() {
   return loadUserContext()
 }
 
-/** Merge fields into the session user profile (same storage as userAtom). */
+/**
+ * Resolve user id for API calls.
+ * Priority: explicit → live URL → in-memory entry cache → `VITE_ORDER_USER_ID` (temporary).
+ */
+export function resolveEntryUserId(explicit) {
+  const fromArg = String(explicit ?? '').trim()
+  if (fromArg) return fromArg
+
+  if (typeof window !== 'undefined') {
+    const fromUrl = String(parseUserQuery(window.location.search)?.userId || '').trim()
+    if (fromUrl) {
+      rememberEntryUserId(fromUrl)
+      return fromUrl
+    }
+  }
+
+  const fromMemory = String(entryUserId || '').trim()
+  if (fromMemory) return fromMemory
+
+  return String(import.meta.env.VITE_ORDER_USER_ID || '').trim()
+}
+
+/**
+ * Ensure `user_id` is on the search string when we have it in memory.
+ * Returns search without leading `?` (for react-router `navigate({ search })`).
+ */
+export function searchWithEntryUserId(search = '') {
+  const raw = String(search || '')
+  const params = new URLSearchParams(raw.startsWith('?') ? raw.slice(1) : raw)
+  const id = String(entryUserId || parseUserQuery(params)?.userId || '').trim()
+  if (id) {
+    rememberEntryUserId(id)
+    if (!firstParam(params, ['user_id', 'userId'])) {
+      params.set('user_id', id)
+    }
+  }
+  return params.toString()
+}
+
+/** Merge fields into the session user profile (same storage as userAtom). Never stores userId. */
 export function persistUserPatch(patch = {}) {
   if (typeof sessionStorage === 'undefined') return loadUserContext()
+  if (patch.userId != null) rememberEntryUserId(patch.userId)
   const prev = loadUserContext() || {}
   const next = { ...prev }
   for (const [key, value] of Object.entries(patch)) {
-    if (value === undefined) continue
+    if (value === undefined || key === 'userId') continue
     next[key] = value
   }
-  sessionStorage.setItem(USER_KEY, JSON.stringify(next))
-  return next
+  return writeUserContext(next)
 }

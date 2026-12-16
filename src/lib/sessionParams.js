@@ -7,8 +7,6 @@ const SESSION_QUERY_KEYS = new Set([
   'src',
   'versionname',
   'appversion',
-  'user_id',
-  'userid',
   'name',
   'user_name',
   'username',
@@ -24,8 +22,18 @@ const SESSION_QUERY_KEYS = new Set([
   'expires_in',
 ])
 
-/** Trip keys Flutter puts on `/journey` — never strip these. */
-const PRESERVE_QUERY_KEYS = new Set(['mode', 'sc', 'show_cab', 'showcab', 'mobile', 'phone', 'phone_number'])
+/** Kept on the URL (not stripped) — trip + `user_id` for order create without sessionStorage. */
+const PRESERVE_QUERY_KEYS = new Set([
+  'mode',
+  'sc',
+  'show_cab',
+  'showcab',
+  'mobile',
+  'phone',
+  'phone_number',
+  'user_id',
+  'userid',
+])
 
 export function isSessionQueryParam(key) {
   const k = String(key || '').toLowerCase()

@@ -7,6 +7,7 @@ import { BookingCard } from '../features/bookings/BookingCard'
 import { useAppNavigate } from '../hooks/useAppNavigate'
 import { useAppSession } from '../hooks/useAppSession'
 import { GOTO_HOME_PATH } from '../lib/appContext'
+import { resolveEntryUserId } from '../lib/userContext'
 import {
   hidesFromBookingsMode,
   normalizeUserBookingsResponse,
@@ -15,8 +16,9 @@ import {
 import { buildSuccessPath } from '../lib/successUrl'
 import './BookingsPage.css'
 
+/** URL / in-memory first; VITE_ORDER_USER_ID temporary fallback. */
 function resolveBookingsUserId(user) {
-  return user?.userId || import.meta.env.VITE_ORDER_USER_ID || ''
+  return resolveEntryUserId(user?.userId)
 }
 
 function bookingsListTitle(mode) {

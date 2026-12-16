@@ -6,7 +6,7 @@ import { MobileShell } from './components/MobileShell'
 import { BookingsSkeleton, JourneySkeleton } from './components/skeletons/PageSkeleton'
 import { captureAppContextFromSearch } from './lib/appContext'
 import { completeOlaOauthReturn, saveOlaUserToken } from './hooks/useOlaUserToken'
-import { captureUserFromSearch, persistUserPatch } from './lib/userContext'
+import { captureUserFromSearch, persistUserPatch, searchWithEntryUserId } from './lib/userContext'
 import {
   captureOlaCallbackUrl,
   clearBootOlaCallback,
@@ -211,7 +211,7 @@ function olaUserTokenFromSearch(search = '') {
   return String(params.get('ola_access_token') || params.get('access_token') || '').trim()
 }
 
-/** Capture WebView credentials from URL into session state; strip them from the address bar. */
+/** Capture WebView credentials; strip secrets from the URL; keep/re-attach `user_id`. */
 function AppContextSync() {
   const location = useLocation()
   const navigate = useNavigate()
@@ -312,8 +312,11 @@ function AppContextSync() {
       }
     }
 
-    const cleanedSearch = sessionStrippedSearch(
-      stripOlaOauthSearch(location.search.startsWith('?') ? location.search : `?${location.search}`),
+    // Strip session-only secrets; keep / re-attach `user_id` from in-memory entry cache.
+    const cleanedSearch = searchWithEntryUserId(
+      sessionStrippedSearch(
+        stripOlaOauthSearch(location.search.startsWith('?') ? location.search : `?${location.search}`),
+      ),
     )
     const currentSearch = location.search.startsWith('?')
       ? location.search.slice(1)

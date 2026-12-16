@@ -78,6 +78,60 @@ export function preloadGoogleMaps() {
   loadGoogleMaps().catch(() => {})
 }
 
+/**
+ * Driving route via Google Directions (road-snapped).
+ * Same shape as fetchOsmDrivingRouteVia — { path, distanceM, durationSec }.
+ * Intermediate stops capped at 23 (Directions API limit).
+ */
+export async function fetchGoogleDrivingRouteVia(waypoints) {
+  const points = (Array.isArray(waypoints) ? waypoints : [])
+    .map((point) => ({ lat: Number(point?.lat), lng: Number(point?.lng ?? point?.lon) }))
+    .filter((point) => Number.isFinite(point.lat) && Number.isFinite(point.lng))
+  if (points.length < 2) {
+    throw new Error('Google route needs at least two waypoints')
+  }
+
+  const gmaps = await loadGoogleMaps()
+  const origin = points[0]
+  const destination = points[points.length - 1]
+  const middle = points.slice(1, -1).slice(0, 23)
+
+  return new Promise((resolve, reject) => {
+    const service = new gmaps.DirectionsService()
+    service.route(
+      {
+        origin,
+        destination,
+        waypoints: middle.map((point) => ({ location: point, stopover: true })),
+        travelMode: gmaps.TravelMode.DRIVING,
+        provideRouteAlternatives: false,
+      },
+      (result, status) => {
+        if (status !== 'OK' || !result?.routes?.[0]) {
+          reject(new Error(`Directions failed (${status})`))
+          return
+        }
+        const route = result.routes[0]
+        const path = (route.overview_path || []).map((ll) => ({
+          lat: typeof ll.lat === 'function' ? ll.lat() : Number(ll.lat),
+          lng: typeof ll.lng === 'function' ? ll.lng() : Number(ll.lng),
+        }))
+        if (!path.length) {
+          reject(new Error('Directions returned no path'))
+          return
+        }
+        let distanceM = 0
+        let durationSec = 0
+        for (const leg of route.legs || []) {
+          distanceM += Number(leg.distance?.value) || 0
+          durationSec += Number(leg.duration?.value) || 0
+        }
+        resolve({ path, distanceM, durationSec })
+      },
+    )
+  })
+}
+
 function readCoord(value) {
   if (value == null || value === '') return null
   const n = Number(value)
