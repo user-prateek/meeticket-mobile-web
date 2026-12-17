@@ -165,20 +165,31 @@
   flex-shrink: 0;
 }
 
-.mt-card__ride-check span {
+.mt-card__ride-check-label {
   min-width: 0;
   line-height: 1.25;
   background: #fff;
   padding: 0 2px;
+  /* Keep one line so absolute “legend” row never grows into providers. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .mt-card__ride-modes {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+
+.mt-card__ride-mode-list {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
   flex: 0 0 auto;
-  margin-left: auto;
-  width: 100%;
+  background: #fff;
 }
 
 .mt-card__ride-mode {
@@ -186,9 +197,7 @@
   align-items: center;
   gap: 4px;
   height: 26px;
-  padding: 0 6px;
   border: 0;
-  background: transparent;
   color: #6b7280;
   font-size: 11px;
   font-weight: 600;
@@ -214,34 +223,39 @@
 
 .mt-card__ride-check-container {
   width: 100%;
+  min-width: 0;
+  min-height: 26px;
   position: relative;
-
 }
 
 .mt-card__ride-check-container.checked {
   border-radius: 8px;
   border: 1.5px dashed var(--mt-access-accent);
-  padding: 0 6px 8px 5px;
-  margin-top: 4px;
+  /* Reserve room for absolute legend row so logos never sit under the label. */
+  padding: 18px 6px 8px 5px;
+  margin-top: 10px;
   margin-bottom: 10px;
 }
-.mt-card__ride-check-container .mt-card__ride-modes{
+
+.mt-card__ride-check-container .mt-card__ride-modes {
   position: absolute;
-  top:-9px;
-  width: calc(100% - 14px);
+  top: -9px;
+  left: 5px;
+  right: 6px;
+  width: auto;
 }
-.mt-card__ride-check-container.checked .mt-card__ride-modes{
-  position: absolute;
-  top: -3px;
-  margin-top: -12px;
-  margin-bottom: 4px;
-  width: calc(100% - 8px);
+
+.mt-card__ride-check-container.checked .mt-card__ride-modes {
+  top: -12px;
 }
-.mt-card__ride-check-input{
+
+.mt-card__ride-check-input {
   line-height: 0 !important;
   position: relative;
   top: 2px;
+  flex-shrink: 0;
 }
+
 .mt-card__providers-container {
   display: flex;
   align-items: center;
@@ -249,8 +263,45 @@
   min-width: 0;
   padding: 2px 2px 2px 0;
   position: relative;
-  top: 6px;
+  top: 0;
   margin-bottom: 5px;
+}
+
+/* Narrow phones (S8+ ~360px): tighten first-mile row — prefer this over page zoom. */
+@media (max-width: 399px) {
+  .mt-card__body {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  .mt-card__ride-check {
+    font-size: 11px;
+    gap: 4px;
+  }
+
+  .mt-card__ride-mode {
+    font-size: 10px;
+    gap: 2px;
+    padding: 0 1px;
+  }
+
+  .mt-card__ride-mode+.mt-card__ride-mode {
+    padding-left: 6px;
+  }
+
+  .mt-card__ride-mode-icon {
+    width: 14px;
+    height: 14px;
+  }
+
+  .mt-card__provider {
+    width: 36px;
+  }
+
+  .mt-card__provider-logo,
+  .mt-card__provider .mt-brand {
+    max-width: 34px;
+  }
 }
 
 .mt-card__providers-container.is-fares {

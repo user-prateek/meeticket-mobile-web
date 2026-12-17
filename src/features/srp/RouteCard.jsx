@@ -867,16 +867,18 @@ export function RouteCard({
                       className="mt-card__ride-check"
                       onClick={(event) => event.stopPropagation()}
                     >
-                      <span className='mt-card__ride-check-input'> 
-                      <input
-                        type="checkbox"
-                        checked={needRide}
-                        onChange={toggleNeedRide}
-                      />
+                      <span className="mt-card__ride-check-input">
+                        <input
+                          type="checkbox"
+                          checked={needRide}
+                          onChange={toggleNeedRide}
+                        />
                       </span>
-                      <span>need ride to {rideTarget}</span>
+                      <span className="mt-card__ride-check-label">
+                        need ride to {rideTarget}
+                      </span>
                     </label>
-                    <div>
+                    <div className="mt-card__ride-mode-list">
                       {rideModes.map((mileOption) => (
                         <button
                           key={mileOption.id}
