@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { useSetAtom } from 'jotai'
-import { useLocation } from 'react-router-dom'
 import {
   EXHIBITION,
   EXHIBITION_MAX_TICKETS,
@@ -11,7 +10,11 @@ import {
 } from '../../api/exhibition'
 import { useAppNavigate } from '../../hooks/useAppNavigate'
 import { useAppSession } from '../../hooks/useAppSession'
-import { parseUserQuery, resolveEntryUserId } from '../../lib/userContext'
+import {
+  EXHIBITION_PAYMENT,
+  exhibitionSuccessPath,
+} from '../../lib/exhibitionPaths'
+import { resolveEntryUserId } from '../../lib/userContext'
 import { orderAtom } from '../../store/journey'
 import {
   ArrowBackIcon,
@@ -65,22 +68,34 @@ function Stepper({ label, icon, hint, value, onChange, canInc }) {
   )
 }
 
+function digits10(value) {
+  return String(value || '')
+    .replace(/\D/g, '')
+    .slice(-10)
+}
+
+/** Read mobile from the entry URL before AppContextSync strips query params. */
+function mobileFromEntrySearch() {
+  if (typeof window === 'undefined') return ''
+  const params = new URLSearchParams(window.location.search)
+  return digits10(
+    params.get('mobile') || params.get('phone') || params.get('phone_number') || '',
+  )
+}
+
 /**
  * Entry URL (same session params as `/journey`):
  *   /exhibition?user_id=…&mobile=…&src=android|ios&versionName=…&name=…&email=…&mbt=…
- * Captured into session by AppContextSync, then stripped from the address bar.
+ * `mobile` is optional — when present the field is locked; otherwise the user types it.
  */
 export function ExhibitionPage() {
   const navigate = useAppNavigate()
   const setOrder = useSetAtom(orderAtom)
   const { user } = useAppSession()
 
-  const location = useLocation()
-  const fromQuery = parseUserQuery(location.search)
-  // user_id + mobile come from the entry URL, captured into the session — not editable.
-  const userId = resolveEntryUserId(user?.userId || fromQuery?.userId)
-  const rawMobile = user?.mobile || fromQuery?.mobile || ''
-  const mobile = String(rawMobile).replace(/\D/g, '').slice(-10)
+  const userId = resolveEntryUserId(user?.userId)
+  const [mobileLocked] = useState(() => /^\d{10}$/.test(mobileFromEntrySearch()))
+  const [mobile, setMobile] = useState(() => (mobileLocked ? mobileFromEntrySearch() : ''))
   const [tickets, setTickets] = useState(1)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -91,7 +106,11 @@ export function ExhibitionPage() {
 
   function validate() {
     if (!userId) return 'User id is missing. Please reopen from the app.'
-    if (!/^\d{10}$/.test(mobile)) return 'Mobile number is missing. Please reopen from the app.'
+    if (!/^\d{10}$/.test(mobile)) {
+      return mobileLocked
+        ? 'Mobile number is missing. Please reopen from the app.'
+        : 'Enter a valid 10-digit mobile number'
+    }
     if (totals.tickets < 1) return 'Select at least one ticket'
     return ''
   }
@@ -105,13 +124,11 @@ export function ExhibitionPage() {
     try {
       const order = await createExhibitionOrderAndInitiatePg({ mobile, tickets, userId })
       if (order.mockConfirmed || !order.pgInitiate) {
-        navigate(`/exhibition/success?order=${encodeURIComponent(order.orderId)}`, {
-          replace: true,
-        })
+        navigate(exhibitionSuccessPath(order.orderId), { replace: true })
         return
       }
       setOrder(order)
-      navigate('/payment?flow=exhibition', { replace: true })
+      navigate(EXHIBITION_PAYMENT, { replace: true })
     } catch (err) {
       setError(err?.message || 'Could not start payment')
     } finally {
@@ -158,7 +175,7 @@ export function ExhibitionPage() {
           </div>
 
           <h3 className="ex__heading">Visitor Details</h3>
-          <label className="ex__field">
+          <label className={`ex__field${mobileLocked ? ' is-locked' : ''}`}>
             <PhoneIcon size={22} />
             <span className="ex__field-col">
               <span className="ex__field-label">Mobile Number</span>
@@ -166,11 +183,17 @@ export function ExhibitionPage() {
                 value={mobile}
                 type="tel"
                 inputMode="numeric"
-                readOnly
-                aria-readonly="true"
-                tabIndex={-1}
-                placeholder="Not available"
+                maxLength={10}
+                readOnly={mobileLocked}
+                disabled={mobileLocked}
+                aria-readonly={mobileLocked || undefined}
+                placeholder={mobileLocked ? 'Not available' : 'Enter 10-digit mobile'}
                 autoComplete="tel"
+                onChange={
+                  mobileLocked
+                    ? undefined
+                    : (event) => setMobile(digits10(event.target.value))
+                }
               />
             </span>
           </label>

@@ -12,6 +12,11 @@ import { useAppNavigate } from '../hooks/useAppNavigate'
 import { useJourneyOptionById } from '../hooks/useJourneyOptions'
 import { PG_STATUS_POLL_MS, usePgStatusPolling } from '../hooks/usePgStatusPolling'
 import { withAppContext } from '../lib/appContext'
+import {
+  EXHIBITION_PAYMENT_FAILED,
+  EXHIBITION_ROOT,
+  exhibitionSuccessPath,
+} from '../lib/exhibitionPaths'
 import { buildSuccessPath } from '../lib/successUrl'
 import { loadBusTicketByOrder } from '../features/busTicket/session'
 import { orderAtom } from '../store/journey'
@@ -69,9 +74,7 @@ export function PaymentCallbackPage() {
           booking_id: bookingId || undefined,
           status: 'VALID',
         })
-        navigate(`/exhibition/success?order=${encodeURIComponent(resolvedOrderId || '')}`, {
-          replace: true,
-        })
+        navigate(exhibitionSuccessPath(resolvedOrderId), { replace: true })
         return
       }
       navigate(
@@ -92,7 +95,7 @@ export function PaymentCallbackPage() {
       setOrder({ ...storedOrder, pgStatus })
       const failedOrderId = getOrderId(storedOrder) ?? pgStatus?.order_id ?? orderId
       if (storedOrder?.flow === 'exhibition' || isExhibitionOrderId(failedOrderId)) {
-        navigate('/payment/failed?flow=exhibition', { replace: true })
+        navigate(EXHIBITION_PAYMENT_FAILED, { replace: true })
         return
       }
       if (loadBusTicketByOrder(failedOrderId)) {
@@ -121,7 +124,12 @@ export function PaymentCallbackPage() {
   })
 
   if (!orderId) {
-    return <Navigate to={withAppContext('/journey')} replace />
+    return (
+      <Navigate
+        to={withAppContext(exhibitionFlow ? EXHIBITION_ROOT : '/journey')}
+        replace
+      />
+    )
   }
 
   return (

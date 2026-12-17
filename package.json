@@ -6,8 +6,11 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:exhibition": "vite build --config vite.exhibition.config.js",
+    "dev:exhibition": "vite --config vite.exhibition.config.js",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "preview:exhibition": "vite preview --config vite.exhibition.config.js"
   },
   "dependencies": {
     "jotai": "^2.20.2",

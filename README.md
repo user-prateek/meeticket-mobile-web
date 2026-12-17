@@ -115,6 +115,27 @@ VITE_MAP_PROVIDER=google
 VITE_GOOGLE_MAPS_API_KEY=your_key_here
 ```
 
+### Exhibition-only proxy build (`/exhibition/assets`)
+
+Normal `npm run build` keeps the full app at site root (`/assets`, `/journey`, …).
+
+Exhibition booking (page + payment + Paytm iframe) is routed under `/exhibition/*` in that same app.
+
+For a host that should proxy **only** `/exhibition` (including JS/CSS under `/exhibition/assets`):
+
+```bash
+npm run build:exhibition
+# → dist-exhibition/ with base /exhibition/
+```
+
+```nginx
+location /exhibition/ {
+  proxy_pass https://your-exhibition-origin/exhibition/;
+  proxy_set_header Host your-exhibition-origin;
+  proxy_ssl_server_name on;
+}
+```
+
 ### Production / release (no `.env` in the repo)
 
 Export the variable **before** `npm run build` on the build machine:

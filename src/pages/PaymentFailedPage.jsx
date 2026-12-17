@@ -1,4 +1,4 @@
-import { Navigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { useAtomValue } from 'jotai'
 import { Header } from '../components/Header'
 import {
@@ -10,17 +10,19 @@ import {
 import { helplineNumber } from '../api/config'
 import { useAppNavigate } from '../hooks/useAppNavigate'
 import { useJourneyOptionById } from '../hooks/useJourneyOptions'
-import { cabDirectPath, isCabDirectRequest, rideHomePath } from '../lib/cabDirect'
-import { GOTO_HOME_PATH, withAppContext } from '../lib/appContext'
-import { tripToSearch } from '../lib/tripQuery'
+import { cabDirectPath, isCabDirectRequest } from '../lib/cabDirect'
+import { GOTO_HOME_PATH } from '../lib/appContext'
+import { EXHIBITION_ROOT, isExhibitionPaymentPath } from '../lib/exhibitionPaths'
 import { lastMileSelectionAtom, tripAtom } from '../store/journey'
 import './PaymentFailedPage.css'
 
 /**
  * /payment/failed?id=1 — payment unsuccessful (pg_status failure).
+ * Exhibition: /exhibition/payment/failed
  */
 export function PaymentFailedPage() {
   const [params] = useSearchParams()
+  const location = useLocation()
   const navigate = useAppNavigate()
   const trip = useAtomValue(tripAtom)
   const lastMile = useAtomValue(lastMileSelectionAtom)
@@ -29,17 +31,10 @@ export function PaymentFailedPage() {
   const journey = useJourneyOptionById(journeyId)
   const cabDirect = isCabDirectRequest(params, lastMile, journey)
 
-  // if (!journey) {
-  //   const fallback = cabDirect
-  //     ? rideHomePath(trip)
-  //     : trip
-  //       ? `/journey${tripToSearch(trip)}`
-  //       : '/journey'
-  //   return <Navigate to={withAppContext(fallback)} replace />
-  // }
-
   function detailPath() {
-    if (params.get('flow') === 'exhibition') return '/exhibition'
+    if (isExhibitionPaymentPath(location.pathname) || params.get('flow') === 'exhibition') {
+      return EXHIBITION_ROOT
+    }
     if (params.get('flow') === 'livebus') return '/livebus'
     if (params.get('flow') === 'bus') return '/bus/summary'
     if (cabDirect) {

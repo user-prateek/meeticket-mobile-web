@@ -183,7 +183,7 @@ function RouteFallback() {
       </div>
     )
   }
-  if (path.startsWith('/payment')) {
+  if (path.startsWith('/payment') || path.startsWith('/exhibition/payment')) {
     return (
       <div
         style={{
@@ -351,6 +351,8 @@ export default function App() {
           {/* Bare pages for Paytm checkout / callback (no mobile chrome). */}
           <Route path="/payment/checkout" element={<PaymentCheckoutPage />} />
           <Route path="/payment/callback" element={<PaymentCallbackPage />} />
+          <Route path="/exhibition/payment/checkout" element={<PaymentCheckoutPage />} />
+          <Route path="/exhibition/payment/callback" element={<PaymentCallbackPage />} />
           <Route path="/map-open" element={<MapOpenPage />} />
           <Route path="/ola_auth" element={<OlaAuthPage />} />
           <Route
@@ -386,6 +388,8 @@ export default function App() {
                     <Route path="/walker-pass/apply" element={<WalkerPassApplyPage />} />
                     <Route path="/walker-pass/success" element={<WalkerPassSuccessPage />} />
                     <Route path="/exhibition" element={<ExhibitionPage />} />
+                    <Route path="/exhibition/payment" element={<PaymentPage />} />
+                    <Route path="/exhibition/payment/failed" element={<PaymentFailedPage />} />
                     <Route path="/exhibition/success" element={<ExhibitionSuccessPage />} />
                     <Route path="/bus/summary" element={<BusTicketSummaryPage />} />
                     <Route path="/success" element={<SuccessPage />} />

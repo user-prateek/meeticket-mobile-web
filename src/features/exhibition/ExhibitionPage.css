@@ -234,7 +234,14 @@
   font-weight: 400;
 }
 
-.ex__field:focus-within {
+.ex__field input:disabled,
+.ex__field.is-locked input {
+  color: #6b7280;
+  cursor: default;
+  opacity: 1;
+}
+
+.ex__field:focus-within:not(.is-locked) {
   border-color: var(--ex-navy);
 }
 

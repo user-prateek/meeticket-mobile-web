@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Navigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { Header } from '../components/Header'
 import { PaymentRedirectScreen } from '../components/PaymentRedirectScreen'
@@ -15,6 +15,13 @@ import { PG_STATUS_POLL_MS, usePgStatusPolling } from '../hooks/usePgStatusPolli
 import { buildPaymentCallbackUrl } from '../lib/paymentCallback'
 import { buildSuccessPath } from '../lib/successUrl'
 import { withAppContext } from '../lib/appContext'
+import {
+  EXHIBITION_PAYMENT_CHECKOUT,
+  EXHIBITION_PAYMENT_FAILED,
+  EXHIBITION_ROOT,
+  exhibitionSuccessPath,
+  isExhibitionPaymentPath,
+} from '../lib/exhibitionPaths'
 import {
   isPaytmParentMessage,
   PAYTM_CLOSED_EVENTS,
@@ -34,6 +41,7 @@ import './PaymentPage.css'
  */
 export function PaymentPage() {
   const [params] = useSearchParams()
+  const location = useLocation()
   const navigate = useAppNavigate()
   const trip = useAtomValue(tripAtom)
   const storedOrder = useAtomValue(orderAtom)
@@ -48,11 +56,16 @@ export function PaymentPage() {
 
   const orderId = getOrderId(storedOrder)
   const exhibitionFlow =
+    isExhibitionPaymentPath(location.pathname) ||
     params.get('flow') === 'exhibition' ||
     storedOrder?.flow === 'exhibition' ||
     isExhibitionOrderId(orderId)
   const pg = useMemo(() => getPaytmPgData(storedOrder?.pgInitiate), [storedOrder?.pgInitiate])
-  const checkoutSrc = useMemo(() => withAppContext('/payment/checkout'), [])
+  const checkoutSrc = useMemo(
+    () =>
+      withAppContext(exhibitionFlow ? EXHIBITION_PAYMENT_CHECKOUT : '/payment/checkout'),
+    [exhibitionFlow],
+  )
 
   const [error, setError] = useState('')
   const [pollingActive, setPollingActive] = useState(true)
@@ -62,8 +75,11 @@ export function PaymentPage() {
 
   useEffect(() => {
     if (!orderId || !import.meta.env.DEV) return
-    console.info('[payment] Preferred Paytm callback URL:', buildPaymentCallbackUrl(orderId, { journeyId: journey?.id }))
-  }, [journey?.id, orderId])
+    console.info(
+      '[payment] Preferred Paytm callback URL:',
+      buildPaymentCallbackUrl(orderId, { journeyId: journey?.id, exhibition: exhibitionFlow }),
+    )
+  }, [exhibitionFlow, journey?.id, orderId])
 
   const beginProcessing = useCallback(() => {
     setProcessingPayment(true)
@@ -84,9 +100,7 @@ export function PaymentPage() {
           booking_id: bookingId || undefined,
           status: 'VALID',
         })
-        navigate(`/exhibition/success?order=${encodeURIComponent(resolvedOrderId || '')}`, {
-          replace: true,
-        })
+        navigate(exhibitionSuccessPath(resolvedOrderId), { replace: true })
         return
       }
       if (livebusFlow) {
@@ -114,7 +128,7 @@ export function PaymentPage() {
       setPollingActive(false)
       setOrder({ ...storedOrder, pgStatus })
       if (exhibitionFlow) {
-        navigate('/payment/failed?flow=exhibition', { replace: true })
+        navigate(EXHIBITION_PAYMENT_FAILED, { replace: true })
         return
       }
       if (livebusFlow) {
@@ -195,7 +209,7 @@ export function PaymentPage() {
 
   if (!storedOrder?.pgInitiate || !pg.checkoutJsUrl) {
     if (exhibitionFlow) {
-      return <Navigate to={withAppContext('/exhibition')} replace />
+      return <Navigate to={withAppContext(EXHIBITION_ROOT)} replace />
     }
     if (livebusFlow) {
       return <Navigate to={withAppContext('/livebus')} replace />
@@ -225,7 +239,7 @@ export function PaymentPage() {
 
   function backToDetail() {
     if (exhibitionFlow) {
-      navigate('/exhibition')
+      navigate(EXHIBITION_ROOT)
       return
     }
     if (livebusFlow) {
