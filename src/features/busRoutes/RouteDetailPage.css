@@ -641,7 +641,13 @@
 .rd-timeline__mark.is-hot {
   width: 12px;
   height: 12px;
-  background: #407afe;
+  background: #3d9a6a;
+}
+
+.rd-timeline li.is-drop .rd-timeline__mark {
+  width: 12px;
+  height: 12px;
+  background: #d46565;
 }
 
 .rd-timeline__bus {
@@ -680,26 +686,27 @@
   border-radius: 10px;
 }
 
+/* Pickup = soft green; drop = soft red (comfortable, not neon). */
 .rd-timeline li.is-pickup .rd-timeline__body {
-  background: #eaf3ff;
-  border: 1px solid #7ea6f8;
+  background: #eaf7f0;
+  border: 1px solid #8cc9a6;
 }
 
 .rd-timeline li.is-drop .rd-timeline__body {
-  background: #eefaf1;
-  border: 1px solid #86d39a;
+  background: #fdf1f1;
+  border: 1px solid #e4a4a4;
 }
 
 .rd-timeline li.is-pickup .rd-timeline__name,
 .rd-timeline li.is-pickup .rd-timeline__time,
 .rd-timeline li.is-pickup .rd-timeline__hint {
-  color: #060496;
+  color: #2a7a52;
 }
 
 .rd-timeline li.is-drop .rd-timeline__name,
 .rd-timeline li.is-drop .rd-timeline__time,
 .rd-timeline li.is-drop .rd-timeline__hint {
-  color: #037f4b;
+  color: #b54a4a;
 }
 
 .rd-timeline__name {
