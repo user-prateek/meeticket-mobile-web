@@ -5,8 +5,10 @@ import meeticketSeal from '../../assets/brands/meeticket.png'
 import { BackIcon, CheckIcon, RefreshIcon } from '../../components/icons'
 import { useAppNavigate } from '../../hooks/useAppNavigate'
 import { TicketQrDisplay } from '../tickets/TicketQrDisplay'
+import { TicketQrFlip } from '../tickets/TicketQrFlip'
 import { fetchLiveBusTicket } from './api'
 import { LiveBusMark } from './LiveBusMark'
+import '../tickets/TicketsPage.qr-flip.css'
 import './JourneyTicketPage.css'
 
 function readQuery(search) {
@@ -218,19 +220,21 @@ export function JourneyTicketPage() {
               <hr className="tk-divider" />
 
               <div className="tk-qr">
-                {ticket.useLocalQr || !ticket.reference ? (
-                  <QRCode value={qrFallback} size={220} />
-                ) : (
-                  <TicketQrDisplay
-                    key={qrKey}
-                    bookingReferenceNumber={ticket.reference}
-                    fallbackPayload={qrFallback}
-                    size={220}
-                    className="tk-qr__display"
-                    expired={expired}
-                    onValidUntil={setQrValidUntil}
-                  />
-                )}
+                <TicketQrFlip showScan={!expired}>
+                  {ticket.useLocalQr || !ticket.reference ? (
+                    <QRCode value={qrFallback} size={220} />
+                  ) : (
+                    <TicketQrDisplay
+                      key={qrKey}
+                      bookingReferenceNumber={ticket.reference}
+                      fallbackPayload={qrFallback}
+                      size={220}
+                      className="tk-qr__display"
+                      expired={expired}
+                      onValidUntil={setQrValidUntil}
+                    />
+                  )}
+                </TicketQrFlip>
               </div>
 
               <div className="tk-actions">
