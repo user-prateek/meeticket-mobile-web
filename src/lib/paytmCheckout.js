@@ -1,5 +1,13 @@
 const PAYTM_MESSAGE_SOURCE = 'meeticket-paytm'
 
+/** Paytm CheckoutJS overlay node. Paytm moves this to document.body by default. */
+export const PAYTM_CHECKOUT_ROOT_ID = 'paytm-checkoutjs'
+/** In-page host that keeps the Paytm iframe inside the checkout screen. */
+export const PAYTM_CHECKOUT_HOST_ID = 'mt-paytm-checkout-host'
+export const PAYTM_CHECKOUT_HOST = `#${PAYTM_CHECKOUT_HOST_ID}`
+
+let containCleanup = null
+
 /**
  * Load Paytm CheckoutJS from the URL returned by pg/initiate (`checkoutJsUrl`).
  */
@@ -42,9 +50,83 @@ function notifyParent(eventName, data) {
   window.parent.postMessage({ source: PAYTM_MESSAGE_SOURCE, eventName, data }, window.location.origin)
 }
 
+function setImportant(node, styles) {
+  if (!node) return
+  for (const [key, value] of Object.entries(styles)) {
+    node.style.setProperty(key, value, 'important')
+  }
+}
+
+function containPaytmCheckout(host) {
+  if (!host) return
+  const overlay = document.getElementById(PAYTM_CHECKOUT_ROOT_ID)
+  if (!overlay) return
+
+  if (overlay.parentElement !== host) {
+    host.appendChild(overlay)
+  }
+
+  setImportant(overlay, {
+    position: 'relative',
+    inset: 'auto',
+    top: 'auto',
+    right: 'auto',
+    bottom: 'auto',
+    left: 'auto',
+    width: '100%',
+    height: 'auto',
+    'max-width': '100%',
+    'max-height': 'none',
+    'min-height': '100%',
+    'z-index': '1',
+    background: 'transparent',
+    overflow: 'visible',
+  })
+
+  const app = overlay.querySelector('#paytm-app')
+  setImportant(app, {
+    width: '100%',
+    'max-width': '100%',
+    height: 'auto',
+    'max-height': 'none',
+    'min-height': '100%',
+  })
+}
+
+function watchPaytmCheckout(host) {
+  containPaytmCheckout(host)
+  const observer = new MutationObserver(() => containPaytmCheckout(host))
+  observer.observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['style', 'class'],
+  })
+  const timer = window.setInterval(() => containPaytmCheckout(host), 250)
+  return () => {
+    observer.disconnect()
+    window.clearInterval(timer)
+  }
+}
+
+export function closePaytmCheckout() {
+  try {
+    containCleanup?.()
+  } catch {
+    /* ignore observer cleanup errors */
+  }
+  containCleanup = null
+  try {
+    window.Paytm?.CheckoutJS?.close?.()
+  } catch {
+    /* ignore close errors during unmount */
+  }
+}
+
 /**
  * Invoke Paytm CheckoutJS using initiate `pgdata` fields.
  * Optional `onMerchant(eventName, data)` for same-window flows (Bus Pass Web).
+ * Checkout is kept inside the in-page host so it does not overflow as a popup.
  */
 export async function invokePaytmCheckout({
   orderId,
@@ -53,9 +135,16 @@ export async function invokePaytmCheckout({
   checkoutJsUrl,
   tokenType = 'TXN_TOKEN',
   onMerchant,
+  root = PAYTM_CHECKOUT_HOST,
 }) {
   if (!orderId || !txnToken || amount == null || !checkoutJsUrl) {
     throw new Error('Paytm checkout is missing orderId, txnToken, amount, or checkoutJsUrl')
+  }
+
+  const rootNode =
+    typeof root === 'string' ? document.querySelector(root) : root instanceof HTMLElement ? root : null
+  if (!rootNode) {
+    throw new Error('Paytm checkout container is missing')
   }
 
   await loadPaytmCheckoutScript(checkoutJsUrl)
@@ -65,7 +154,7 @@ export async function invokePaytmCheckout({
   }
 
   const config = {
-    root: '',
+    root: rootNode,
     flow: 'DEFAULT',
     data: {
       orderId: String(orderId),
@@ -85,11 +174,17 @@ export async function invokePaytmCheckout({
     },
   }
 
+  containCleanup?.()
+  containCleanup = watchPaytmCheckout(rootNode)
+
   await new Promise((resolve, reject) => {
     window.Paytm.CheckoutJS.onLoad(() => {
       window.Paytm.CheckoutJS.init(config)
         .then(() => window.Paytm.CheckoutJS.invoke())
-        .then(resolve)
+        .then(() => {
+          containPaytmCheckout(rootNode)
+          resolve()
+        })
         .catch(reject)
     })
   })

@@ -9,7 +9,9 @@ import {
 import { BackIcon } from '../../components/icons'
 import { useAppNavigate } from '../../hooks/useAppNavigate'
 import {
+  closePaytmCheckout,
   invokePaytmCheckout,
+  PAYTM_CHECKOUT_HOST_ID,
   PAYTM_CLOSED_EVENTS,
   PAYTM_FAILURE_EVENTS,
   PAYTM_SUCCESS_EVENTS,
@@ -115,7 +117,7 @@ export function WalkerPassPaymentPage() {
         })
         if (!cancelled && !finishingRef.current) {
           setPhase('waiting')
-          setStatusHint('Complete payment in the Paytm window.')
+          setStatusHint('Complete payment below.')
         }
       } catch (err) {
         if (cancelled) return
@@ -128,6 +130,7 @@ export function WalkerPassPaymentPage() {
     return () => {
       cancelled = true
       controller.abort()
+      closePaytmCheckout()
     }
     // pending session is fixed for this mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -165,6 +168,13 @@ export function WalkerPassPaymentPage() {
           <p className="bp-pay__status" role="status">
             {statusHint || 'Processing…'}
           </p>
+        ) : null}
+        {phase === 'opening' || phase === 'waiting' || phase === 'verifying' ? (
+          <div
+            id={PAYTM_CHECKOUT_HOST_ID}
+            className="bp-pay__checkout"
+            aria-label="Paytm checkout"
+          />
         ) : null}
         {phase === 'error' || phase === 'failed' ? (
           <div className="bp-pay__error" role="alert">

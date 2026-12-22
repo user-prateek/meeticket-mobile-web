@@ -18,6 +18,8 @@ import './WalkerPassApplyPage.css'
 
 const EMPTY_FORM = {
   fullName: '',
+  fatherName: '',
+  occupation: '',
   isd: '+91',
   mobile: '',
   email: '',
@@ -26,6 +28,7 @@ const EMPTY_FORM = {
   gender: '',
   city: '',
   address: '',
+  aadhaar: '',
 }
 
 const CITIES = ['Hyderabad', 'Secunderabad', 'Warangal', 'Karimnagar', 'Nizamabad']
@@ -216,18 +219,29 @@ export function WalkerPassApplyPage() {
 
     const required = [
       ['fullName', 'Full name'],
+      ['fatherName', "Father / husband's name"],
       ['mobile', 'Mobile number'],
       ['dob', 'Date of birth'],
       ['age', 'Age'],
       ['gender', 'Gender'],
+      ['occupation', 'Occupation'],
       ['city', 'City'],
-      ['address', 'Address'],
+      ['address', 'Residential address'],
+      ['aadhaar', 'Aadhaar number'],
     ]
     for (const [key, label] of required) {
       if (!String(form[key] || '').trim()) {
         setError(`${label} is required`)
         return
       }
+    }
+    if (!/^\d{12}$/.test(String(form.aadhaar || '').replace(/\s/g, ''))) {
+      setError('Aadhaar number must be 12 digits')
+      return
+    }
+    if (!aadharFile) {
+      setError('Upload Aadhaar card is required')
+      return
     }
     if (!selfieFile) {
       setError('Capture selfie / upload photo is required')
@@ -245,7 +259,7 @@ export function WalkerPassApplyPage() {
         pass,
         form,
         userImage: selfieFile,
-        idProofImage: aadharFile,
+        idCardImage: aadharFile,
       })
       navigate('/walker-pass/payment')
     } catch (err) {
@@ -296,6 +310,23 @@ export function WalkerPassApplyPage() {
             onChange={set('fullName')}
             placeholder="Enter full name"
             autoComplete="name"
+            required
+          />
+          <Field
+            id="wp-fatherName"
+            label="Father / Husband's Name"
+            value={form.fatherName}
+            onChange={set('fatherName')}
+            placeholder="Enter father / husband name"
+            required
+          />
+          <Field
+            id="wp-occupation"
+            label="Occupation"
+            value={form.occupation}
+            onChange={set('occupation')}
+            placeholder="Enter occupation"
+            required
           />
 
           <div className="wp-apply__row">
@@ -418,6 +449,16 @@ export function WalkerPassApplyPage() {
               />
             </span>
           </label>
+
+          <Field
+            id="wp-aadhaar"
+            label="Aadhaar Number"
+            value={form.aadhaar}
+            onChange={set('aadhaar')}
+            inputMode="numeric"
+            maxLength={12}
+            placeholder="12-digit Aadhaar"
+          />
 
           <label className="wp-apply__photo">
             <input

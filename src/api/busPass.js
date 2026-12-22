@@ -198,11 +198,14 @@ export function pickPassSubTypeByAgeGender(subTypes = [], { age, gender } = {}) 
   const findBy = (...patterns) =>
     list.find((row) => patterns.some((re) => re.test(String(row.name || ''))))
 
-  const n = Number(age)
-  if (Number.isFinite(n) && n <= 12) {
+  // Empty age is Number('') === 0; keep gender fare until a real age is entered.
+  const rawAge = String(age ?? '').trim()
+  const n = Number(rawAge)
+  const hasAge = rawAge !== '' && Number.isFinite(n) && n > 0
+  if (hasAge && n <= 12) {
     return findBy(/\bchild\b/i) || list[0]
   }
-  if (Number.isFinite(n) && n >= 60) {
+  if (hasAge && n >= 60) {
     return findBy(/\bsenior\b/i, /\bcitizen\b/i) || list[0]
   }
 

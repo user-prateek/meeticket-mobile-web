@@ -72,8 +72,8 @@ export const WALKER_PASS_FALLBACK = {
   },
 }
 
-export function getWalkerPassType(typeId) {
-  const fromSession = readSelectedWalkerPass(typeId)
+export function getWalkerPassType(typeId, parkId) {
+  const fromSession = readSelectedWalkerPass(typeId, parkId)
   if (fromSession) return fromSession
   return WALKER_PASS_FALLBACK[typeId] || WALKER_PASS_FALLBACK.monthly
 }

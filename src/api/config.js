@@ -94,9 +94,9 @@ export const busPassDistrictId = Number(import.meta.env.VITE_BUS_PASS_DIST_ID ||
  * Park booking / Walker’s Pass API host (`…/parkapiv2/api`).
  */
 export const parkApiBaseUrl = envUrl(import.meta.env.VITE_PARK_API_BASE_URL)
-/** Default park for `/walker-pass` when `?parkId=` is omitted. */
+/** Default park for `/walker-pass` when `?parkId=` is omitted (Botanical Garden). */
 export const walkerPassDefaultParkId = String(
-  import.meta.env.VITE_WALKER_PASS_PARK_ID || '8299dd9c-69a9-4aec-9b53-9df297e375c6',
+  import.meta.env.VITE_WALKER_PASS_PARK_ID || 'a8f9123b-0e6f-41e3-9328-6e72eca950e0',
 ).trim()
 
 /**

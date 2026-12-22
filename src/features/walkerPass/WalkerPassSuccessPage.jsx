@@ -212,7 +212,7 @@ export function WalkerPassSuccessPage() {
   const mbt = resolveMbt(user)
 
   const applyResult = useMemo(() => readWalkerApplyResult(), [])
-  const [catalogPass, setCatalogPass] = useState(() => readSelectedWalkerPass(typeId))
+  const [catalogPass, setCatalogPass] = useState(() => readSelectedWalkerPass(typeId, parkId))
   const [viewed, setViewed] = useState(null)
   const [orderStatus, setOrderStatus] = useState(null)
   const [verifyState, setVerifyState] = useState(orderIdFromUrl ? 'verifying' : 'skipped')

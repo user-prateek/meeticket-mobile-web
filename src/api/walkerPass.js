@@ -82,13 +82,14 @@ export function rememberSelectedWalkerPass(pass) {
   sessionStorage.setItem(SELECTED_PASS_KEY, JSON.stringify(pass))
 }
 
-export function readSelectedWalkerPass(passId) {
+export function readSelectedWalkerPass(passId, parkId) {
   if (typeof sessionStorage === 'undefined') return null
   try {
     const raw = sessionStorage.getItem(SELECTED_PASS_KEY)
     if (!raw) return null
     const parsed = JSON.parse(raw)
     if (passId && String(parsed?.id) !== String(passId)) return null
+    if (parkId && String(parsed?.parkId || '') !== String(parkId)) return null
     return parsed
   } catch {
     return null
@@ -307,7 +308,7 @@ export async function fetchWalkerPassTypes(parkId, { signal } = {}) {
 }
 
 export async function loadWalkerPassDetails(passId, parkId, { signal } = {}) {
-  const cached = readSelectedWalkerPass(passId)
+  const cached = readSelectedWalkerPass(passId, parkId)
   if (cached) return cached
 
   const catalog = await fetchWalkerPassTypes(parkId, { signal })
@@ -318,9 +319,8 @@ export async function loadWalkerPassDetails(passId, parkId, { signal } = {}) {
 }
 
 /**
- * POST Transaction/AddPassUserDetails (multipart).
- * Required by API validation: ParkId + UserImage (file).
- * Server often returns 500 after validation (DB save) — caller may continue to initiate.
+ * POST Transaction/AddPassUserDetails (multipart/form-data).
+ * Field names match ParkApiv2 Swagger.
  */
 export async function addWalkerPassUserDetails(
   {
@@ -328,7 +328,7 @@ export async function addWalkerPassUserDetails(
     passLocationMasterId,
     form,
     userImage,
-    idProofImage,
+    idCardImage,
   },
   { signal } = {},
 ) {
@@ -337,34 +337,35 @@ export async function addWalkerPassUserDetails(
   }
   if (!userImage) throw new Error('Profile photo is required')
 
-  const body = new FormData()
-  body.append('ParkId', String(parkId))
-  body.append('UserImage', userImage, userImage.name || 'selfie.jpg')
-  if (idProofImage) {
-    body.append('IdProofImage', idProofImage, idProofImage.name || 'id-proof.jpg')
-  }
+  const userName = String(form?.fullName || '').trim()
+  const fatherOrHusbandName = String(form?.fatherName || '').trim()
+  const resolvedParkId = String(parkId || '').trim()
+  const masterId = String(passLocationMasterId ?? '').trim()
+  if (!userName) throw new Error('Full name is required')
+  if (!fatherOrHusbandName) throw new Error("Father / husband's name is required")
+  if (!resolvedParkId) throw new Error('Park id is required')
+  if (!masterId) throw new Error('Pass type is required')
 
-  const fields = {
-    PassLocationMasterId: String(passLocationMasterId ?? ''),
-    passLocationMasterId: String(passLocationMasterId ?? ''),
-    FullName: String(form?.fullName || '').trim(),
-    Name: String(form?.fullName || '').trim(),
-    MobileNumber: String(form?.mobile || '').trim(),
-    PhoneNumber: String(form?.mobile || '').trim(),
-    Email: String(form?.email || '').trim(),
-    EmailId: String(form?.email || '').trim(),
-    DateOfBirth: String(form?.dob || '').trim(),
-    Dob: String(form?.dob || '').trim(),
-    Age: String(form?.age || '').trim(),
-    Gender: String(form?.gender || '').trim(),
-    City: String(form?.city || '').trim(),
-    Address: String(form?.address || '').trim(),
-    Isd: String(form?.isd || '+91').trim(),
-    UserId: getWalkerPassCustomerId(),
-    CustomerId: getWalkerPassCustomerId(),
-  }
-  for (const [key, value] of Object.entries(fields)) {
-    if (value !== '') body.append(key, value)
+  const body = new FormData()
+  body.append('Gender', String(form?.gender || '').trim())
+  body.append('PassLocationMasterId', masterId)
+  body.append('ParkId', resolvedParkId)
+  // API returns 500 if this is omitted, null, or empty.
+  body.append('FatherOrHusbandName', fatherOrHusbandName)
+  body.append('BookingDate', new Date().toISOString())
+  // Must be present as a string; omitting the field returns 500.
+  body.append('Occupation', String(form?.occupation || '').trim())
+  body.append('MobileNumber', String(form?.mobile || '').trim())
+  body.append('AadharCardNumber', String(form?.aadhaar || '').replace(/\s/g, ''))
+  body.append('ResidentialAddress', String(form?.address || '').trim())
+  body.append('BookingSource', 'WEB')
+  // API returns 500 if this is omitted, null, or empty.
+  body.append('UserName', userName)
+  body.append('CityName', String(form?.city || '').trim())
+  body.append('DateOfBirth', String(form?.dob || '').trim())
+  body.append('UserImage', userImage, userImage.name || 'selfie.jpg')
+  if (idCardImage) {
+    body.append('IdCardImage', idCardImage, idCardImage.name || 'id-card.jpg')
   }
 
   let response
@@ -409,8 +410,12 @@ export async function addWalkerPassUserDetails(
   return {
     raw: data,
     passUserId:
+      data?.passUserDetailsId ||
+      data?.PassUserDetailsId ||
       data?.passUserId ||
       data?.PassUserId ||
+      data?.data?.passUserDetailsId ||
+      data?.data?.PassUserDetailsId ||
       data?.data?.passUserId ||
       data?.data?.PassUserId ||
       data?.id ||
@@ -656,7 +661,7 @@ export async function submitWalkerPassApplication(
     pass,
     form,
     userImage,
-    idProofImage,
+    idCardImage,
   },
   { signal } = {},
 ) {
@@ -666,7 +671,7 @@ export async function submitWalkerPassApplication(
       passLocationMasterId: pass?.passLocationMasterId ?? pass?.id,
       form,
       userImage,
-      idProofImage,
+      idCardImage,
     },
     { signal },
   )

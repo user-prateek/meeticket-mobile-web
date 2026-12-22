@@ -4,6 +4,7 @@ import meeticketLogo from '../../assets/brands/meeticket.png'
 import {
   getBusPassBearerToken,
   loadPassDetails,
+  pickDefaultPassSubType,
 } from '../../api/busPass'
 import { BackIcon } from '../../components/icons'
 import { useAppNavigate } from '../../hooks/useAppNavigate'
@@ -182,6 +183,10 @@ export function PassDetailsPage() {
   const showContent = Boolean(detail)
   const showHardError = status === 'error' && !detail
   const subTypes = detail?.amount?.subTypes?.filter((row) => row.price > 0) || []
+  const defaultSubType = useMemo(
+    () => pickDefaultPassSubType(detail?.amount?.subTypes || []),
+    [detail],
+  )
   const cardMeta = useMemo(
     () => (detail?.pass ? resolvePassCardMeta(detail.pass) : null),
     [detail],
