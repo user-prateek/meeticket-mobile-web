@@ -30,7 +30,6 @@ import { orderAtom } from '../../store/journey'
 import {
   ArrowBackIcon,
   ClockIcon,
-  DocIcon,
   PhoneIcon,
   PinIcon,
   ShieldIcon,
@@ -378,10 +377,6 @@ export function ExhibitionPage() {
                   </li>
                 )
               })}
-              <li>
-                <DocIcon size={16} />
-                <span>GST: {EXHIBITION.gst}</span>
-              </li>
             </ul>
           </div>
 
