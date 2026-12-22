@@ -1,10 +1,11 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSetAtom } from 'jotai'
 import {
   EXHIBITION,
   EXHIBITION_MAX_TICKETS,
   createExhibitionOrderAndInitiatePg,
   exhibitionTotals,
+  fetchExhibitionConfig,
   formatInr,
   rememberExhibitionMobile,
   ticketsLabel,
@@ -149,10 +150,30 @@ export function ExhibitionPage() {
   const [otpResendAt, setOtpResendAt] = useState(0)
   const [mobileError, setMobileError] = useState('')
   const [viewTicketOpen, setViewTicketOpen] = useState(false)
+  // v2.0: live server toggle from GET /api/config (`exhibitionGuestOtpRequired`, off by default).
+  const [serverOtpRequired, setServerOtpRequired] = useState(null)
   // Bumped on every send/close so late responses for an older OTP are ignored.
   const otpSessionRef = useRef(0)
 
-  const otpRequired = !mobileLocked && exhibitionRequireOtp
+  useEffect(() => {
+    if (mobileLocked) return undefined
+    let active = true
+    const ctrl = new AbortController()
+    fetchExhibitionConfig({ signal: ctrl.signal })
+      .then((cfg) => {
+        if (active) setServerOtpRequired(Boolean(cfg?.exhibitionGuestOtpRequired))
+      })
+      .catch(() => {
+        /* fall back to VITE_EXHIBITION_REQUIRE_OTP when /api/config is unreachable */
+      })
+    return () => {
+      active = false
+      ctrl.abort()
+    }
+  }, [mobileLocked])
+
+  const otpRequired =
+    !mobileLocked && (serverOtpRequired != null ? serverOtpRequired : exhibitionRequireOtp)
   const isMobileVerified =
     mobileLocked || !otpRequired || (mobile !== '' && mobile === verifiedMobileNumber)
   const mobileChangedAfterVerify =
@@ -295,7 +316,7 @@ export function ExhibitionPage() {
     setBusy(true)
     try {
       // Guests with OTP required: mobile comes from the guest token server-side; no user_id is sent.
-      // Guests with OTP disabled: any valid Indian mobile is accepted as-is.
+      // Guests with OTP disabled: send { mobile, tickets } with no user_id and no Authorization header.
       const input = mobileLocked
         ? { mobile, tickets, userId }
         : otpRequired
@@ -304,7 +325,7 @@ export function ExhibitionPage() {
               tickets,
               guestToken: guestSessionRef.current.token,
             }
-          : { mobile, tickets, userId }
+          : { mobile, tickets, guestNoOtp: true }
       if (input.mobile) rememberExhibitionMobile(input.mobile)
       const order = await createExhibitionOrderAndInitiatePg(input)
       if (order.mockConfirmed || !order.pgInitiate) {

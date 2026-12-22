@@ -232,6 +232,9 @@ function normalizeExhibitionOrder(raw, fallback = {}) {
 
   const ticketStatus = String(nested.status || fallback.status || 'PENDING').toUpperCase()
   const displayId = bookingId || orderId
+  // v2.0: entry QR must come from `qr` (same as `booking_id`, MTK-...), NEVER `order_id`.
+  const qr = nested.qr != null ? String(nested.qr).trim() || null : null
+  const qrValue = qr || (bookingId && bookingId !== orderId ? bookingId : '')
 
   return {
     ...fallback,
@@ -248,9 +251,8 @@ function normalizeExhibitionOrder(raw, fallback = {}) {
     booked_at: nested.booked_at ?? nested.bookedAt ?? fallback.booked_at ?? null,
     expires_at: nested.expires_at ?? nested.expiresAt ?? fallback.expires_at ?? null,
     used_at: nested.used_at ?? nested.usedAt ?? fallback.used_at ?? null,
-    qrValue: String(
-      nested.qr || nested.qrCode || nested.qrData || fallback.qrValue || displayId,
-    ),
+    qr,
+    qrValue,
     status: ticketStatus,
     venue: fallback.venue || EXHIBITION.venue,
   }
@@ -322,19 +324,68 @@ async function createExhibitionGuestOrder({ mobile, tickets, guestToken }, { sig
 }
 
 /**
+ * Read live exhibition config from GET /api/config (X-API-Key).
+ * `exhibitionGuestOtpRequired` is false by default so MeeTicket can toggle OTP without a release.
+ */
+export async function fetchExhibitionConfig({ signal } = {}) {
+  if (!urls.exhibitionConfig) return { exhibitionGuestOtpRequired: false }
+  const data = await GetRequest(
+    urls.exhibitionConfig,
+    {},
+    { signal, headers: exhibitionAuthHeaders() },
+  )
+  return {
+    exhibitionGuestOtpRequired: Boolean(data?.exhibitionGuestOtpRequired),
+  }
+}
+
+/**
+ * Guest order without OTP (when `exhibitionGuestOtpRequired` is false):
+ *   POST /api/exhibition/orders  body: { mobile, tickets }  (no user_id, no Authorization)
+ */
+async function createExhibitionGuestNoOtpOrder({ mobile, tickets }, { signal } = {}) {
+  if (!urls.exhibitionOrders) throw new Error('Exhibition orders API URL is not configured')
+  const cleanMobile = String(mobile || '').replace(/\D/g, '')
+  if (!/^[6-9]\d{9}$/.test(cleanMobile)) {
+    throw new Error('Enter a valid 10-digit Indian mobile number')
+  }
+  const totals = exhibitionTotals({ tickets })
+  const base = {
+    mobile: cleanMobile,
+    tickets: totals.tickets,
+    amount: totals.amount,
+    venue: EXHIBITION.venue,
+    createdAt: Date.now(),
+    status: 'PENDING',
+  }
+  const data = await PostRequest(
+    urls.exhibitionOrders,
+    { mobile: cleanMobile, tickets: base.tickets },
+    { signal, headers: exhibitionAuthHeaders() },
+  )
+  const order = normalizeExhibitionOrder(data, base)
+  if (!order) throw new Error('Order failed — no order_id returned')
+  saveBooking({ ...order, bookingId: order.orderId, mobile: cleanMobile, guest: true })
+  return { ...order, guest: true }
+}
+
+/**
  * Create an exhibition entry order.
  * Live: POST {VITE_ORDERS_BASE_URL}/api/exhibition/orders
  *   body: { mobile, tickets, user_id }
  *   → { order_id, tickets, amount_paise }
  * Mock fallback when orders URL is unconfigured.
- * Pass `guestToken` (and no user id) for an OTP-verified guest order.
+ * Pass `guestToken` for an OTP-verified guest order, or `guestNoOtp: true` when OTP is off.
  */
 export async function createExhibitionOrder(
-  { mobile, tickets, userId, guestToken },
+  { mobile, tickets, userId, guestToken, guestNoOtp },
   { signal } = {},
 ) {
   if (guestToken) {
     return createExhibitionGuestOrder({ mobile, tickets, guestToken }, { signal })
+  }
+  if (guestNoOtp) {
+    return createExhibitionGuestNoOtpOrder({ mobile, tickets }, { signal })
   }
   const totals = exhibitionTotals({ tickets })
   const base = {
@@ -421,6 +472,13 @@ export async function initiateExhibitionPg(orderId, { signal, guestToken } = {})
     })
   } catch (err) {
     throw guestToken ? guestApiError(err) : err
+  }
+
+  if (data?.success === false || (Array.isArray(data?.pgdata) && data.pgdata.length === 0)) {
+    throw new Error(
+      (typeof data?.message === 'string' && data.message.trim()) ||
+        'Could not start payment right now. Please try again.',
+    )
   }
 
   return normalizePgInitiateResponse(data, { orderId: resolvedOrderId })

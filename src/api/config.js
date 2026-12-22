@@ -201,6 +201,7 @@ export const urls = {
     ? `${parkApiBaseUrl}/WalkersPass/GetParkPassesHistory`
     : '',
   /** Exhibition entry tickets — same host as journey orders (`VITE_ORDERS_BASE_URL`). */
+  exhibitionConfig: ordersBaseUrl ? `${ordersBaseUrl}/api/config` : '',
   exhibitionOrders: ordersBaseUrl ? `${ordersBaseUrl}/api/exhibition/orders` : '',
   /** Guest OTP: POST /otp/send, POST /otp/verify; GET /guest/bookings with guest token. */
   exhibitionOtpSend: ordersBaseUrl ? `${ordersBaseUrl}/api/exhibition/otp/send` : '',

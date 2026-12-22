@@ -157,14 +157,24 @@ export function ExhibitionSuccessPage() {
               </div>
               <hr className="ex-success__rule" />
 
-              <div className="ex-success__qr" ref={qrRef}>
-                <QRCode
-                  value={String(booking.qrValue || displayBookingId)}
-                  size={180}
-                  style={{ height: 'auto', maxWidth: '100%', width: '100%' }}
-                  viewBox="0 0 180 180"
-                />
+              <div
+                className={`ex-success__qr${valid ? '' : ' is-invalid'}`}
+                ref={qrRef}
+              >
+                {booking.qr || booking.qrValue ? (
+                  <QRCode
+                    value={String(booking.qr || booking.qrValue)}
+                    size={180}
+                    style={{ height: 'auto', maxWidth: '100%', width: '100%' }}
+                    viewBox="0 0 180 180"
+                  />
+                ) : (
+                  <p className="ex-success__qr-pending">QR code will appear once payment is confirmed.</p>
+                )}
               </div>
+              {booking.booking_id || displayBookingId ? (
+                <p className="ex-success__booking-code">{booking.booking_id || displayBookingId}</p>
+              ) : null}
 
               <p className="ex-success__chip">
                 <QrScanIcon size={20} color="#ff6111" />
