@@ -85,13 +85,21 @@ export function ExhibitionSuccessPage() {
     openExhibitionMapDirections()
   }
 
+  function onBack() {
+    if (typeof window !== 'undefined' && window.history.state?.idx > 0) {
+      navigate(-1)
+      return
+    }
+    navigate(GOTO_HOME_PATH)
+  }
+
   return (
     <div className="ex-success">
       <header className="ex__header">
         <button
           type="button"
           className="ex__back"
-          onClick={() => navigate(GOTO_HOME_PATH)}
+          onClick={onBack}
           aria-label="Go back"
         >
           <ArrowBackIcon />
