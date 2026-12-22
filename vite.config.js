@@ -7,7 +7,6 @@ export default defineConfig(({ mode }) => {
   const ordersTarget = (env.VITE_ORDERS_BASE_URL || '').replace(/\/$/, '')
   const qrTarget = (env.VITE_QR_BASE_URL || '').replace(/\/$/, '')
   const busPassTarget = (env.VITE_BUS_PASS_BASE_URL || '').replace(/\/$/, '')
-  const parkApiTarget = (env.VITE_PARK_API_BASE_URL || '').replace(/\/$/, '')
 
   const proxy = {}
   if (refexTarget) {
@@ -40,14 +39,6 @@ export default defineConfig(({ mode }) => {
       changeOrigin: true,
       secure: true,
       rewrite: (path) => path.replace(/^\/bus-pass-api/, ''),
-    }
-  }
-  if (parkApiTarget) {
-    proxy['/park-api'] = {
-      target: parkApiTarget,
-      changeOrigin: true,
-      secure: true,
-      rewrite: (path) => path.replace(/^\/park-api/, ''),
     }
   }
 

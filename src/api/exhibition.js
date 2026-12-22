@@ -9,6 +9,7 @@ import {
 import { dedupeInFlight } from '../lib/dedupeRequest'
 import { MAP_NATIVE_INTERCEPT } from '../lib/mapGuide'
 import { resolveEntryUserId } from '../lib/userContext'
+import { toExhibitionApiError } from './exhibitionOtp'
 
 const STORE_KEY = 'mt:exhibition:bookings'
 export const EXHIBITION_MAX_TICKETS = 10
@@ -89,11 +90,23 @@ export function openExhibitionMapDirections() {
   return true
 }
 
-function exhibitionAuthHeaders() {
+function exhibitionAuthHeaders(guestToken) {
   if (!ordersApiKey) {
     throw new Error('Missing VITE_ORDERS_API_KEY')
   }
-  return { 'X-API-Key': ordersApiKey }
+  const headers = { 'X-API-Key': ordersApiKey }
+  if (guestToken) headers.Authorization = `Bearer ${guestToken}`
+  return headers
+}
+
+/** Guest calls: surface server `message`; 401 means the guest token must be re-issued via OTP. */
+function guestApiError(err) {
+  const out = toExhibitionApiError(err, {
+    401: 'Your mobile verification has expired. Please verify your mobile number again.',
+    403: 'This order belongs to a different mobile number.',
+  })
+  if (out.status === 401) out.guestTokenExpired = true
+  return out
 }
 
 function paiseToInr(paise) {
@@ -211,16 +224,53 @@ export function exhibitionOrderPgStatusUrl(orderId) {
 }
 
 /**
+ * Guest order (OTP-verified, no user_id):
+ *   POST /api/exhibition/orders  Authorization: Bearer <guest_token>  body: { tickets }
+ * The server takes the mobile from the token. `mobile` here is only kept for the local store.
+ */
+async function createExhibitionGuestOrder({ mobile, tickets, guestToken }, { signal } = {}) {
+  if (!urls.exhibitionOrders) throw new Error('Exhibition orders API URL is not configured')
+  const totals = exhibitionTotals({ tickets })
+  const base = {
+    mobile: String(mobile || '').trim(),
+    tickets: totals.tickets,
+    amount: totals.amount,
+    venue: EXHIBITION.venue,
+    createdAt: Date.now(),
+    status: 'PENDING',
+  }
+
+  let data
+  try {
+    data = await PostRequest(
+      urls.exhibitionOrders,
+      { tickets: base.tickets },
+      { signal, headers: exhibitionAuthHeaders(guestToken) },
+    )
+  } catch (err) {
+    throw guestApiError(err)
+  }
+  const order = normalizeExhibitionOrder(data, base)
+  if (!order) throw new Error('Order failed — no order_id returned')
+  saveBooking({ ...order, bookingId: order.orderId, mobile: base.mobile, guest: true })
+  return { ...order, guest: true }
+}
+
+/**
  * Create an exhibition entry order.
  * Live: POST {VITE_ORDERS_BASE_URL}/api/exhibition/orders
  *   body: { mobile, tickets, user_id }
  *   → { order_id, tickets, amount_paise }
  * Mock fallback when orders URL is unconfigured.
+ * Pass `guestToken` (and no user id) for an OTP-verified guest order.
  */
 export async function createExhibitionOrder(
-  { mobile, tickets, userId },
+  { mobile, tickets, userId, guestToken },
   { signal } = {},
 ) {
+  if (guestToken) {
+    return createExhibitionGuestOrder({ mobile, tickets, guestToken }, { signal })
+  }
   const totals = exhibitionTotals({ tickets })
   const base = {
     mobile: String(mobile || '').trim(),
@@ -284,21 +334,29 @@ export async function createExhibitionOrder(
  * POST /api/exhibition/orders/{orderId}/pg/initiate — Paytm JS Checkout (main MID).
  * Response shape matches journey: { success, pgdata: { order_id, mid, txnToken, amount, checkoutJsUrl } }.
  */
-export async function initiateExhibitionPg(orderId, { signal } = {}) {
+export async function initiateExhibitionPg(orderId, { signal, guestToken } = {}) {
   const url = exhibitionOrderPgInitiateUrl(orderId)
   if (!url) throw new Error('Exhibition orders API URL is not configured')
 
   const resolvedOrderId = getOrderId({ order_id: orderId, orderId }) ?? orderId
 
   if (import.meta.env.DEV) {
-    console.info('[exhibition] POST', url, { orderId: resolvedOrderId, headers: ['X-API-Key'] })
+    console.info('[exhibition] POST', url, {
+      orderId: resolvedOrderId,
+      headers: guestToken ? ['X-API-Key', 'Authorization'] : ['X-API-Key'],
+    })
   }
 
-  const data = await PostRequest(url, null, {
-    signal,
-    noBody: true,
-    headers: exhibitionAuthHeaders(),
-  })
+  let data
+  try {
+    data = await PostRequest(url, null, {
+      signal,
+      noBody: true,
+      headers: exhibitionAuthHeaders(guestToken),
+    })
+  } catch (err) {
+    throw guestToken ? guestApiError(err) : err
+  }
 
   return normalizePgInitiateResponse(data, { orderId: resolvedOrderId })
 }
@@ -359,7 +417,10 @@ export async function createExhibitionOrderAndInitiatePg(input, { signal } = {})
   if (order.mockConfirmed) {
     return { ...order, pgInitiate: null, payAtPickupOnly: false, flow: 'exhibition' }
   }
-  const pgInitiate = await initiateExhibitionPg(getOrderId(order), { signal })
+  const pgInitiate = await initiateExhibitionPg(getOrderId(order), {
+    signal,
+    guestToken: input?.guestToken,
+  })
   return { ...order, pgInitiate, flow: 'exhibition' }
 }
 

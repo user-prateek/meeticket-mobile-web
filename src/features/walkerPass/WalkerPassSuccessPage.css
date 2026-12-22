@@ -543,3 +543,30 @@
   font-size: 16px;
   font-weight: 600;
 }
+
+.wp-success__notice {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #eef2ff;
+  color: #1e1b6e;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.wp-success__notice.is-error {
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.wp-success__notice p {
+  margin: 0;
+}
+
+.wp-success__notice-order {
+  margin-top: 6px !important;
+  font-size: 11px;
+  font-weight: 500;
+  word-break: break-all;
+}

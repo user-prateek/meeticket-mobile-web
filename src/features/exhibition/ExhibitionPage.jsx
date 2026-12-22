@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useSetAtom } from 'jotai'
 import {
   EXHIBITION,
@@ -8,13 +8,19 @@ import {
   formatInr,
   ticketsLabel,
 } from '../../api/exhibition'
+import {
+  EXHIBITION_OTP_RESEND_SECONDS,
+  sendExhibitionOtp,
+  verifyExhibitionOtp,
+} from '../../api/exhibitionOtp'
 import { useAppNavigate } from '../../hooks/useAppNavigate'
 import { useAppSession } from '../../hooks/useAppSession'
 import {
   EXHIBITION_PAYMENT,
   exhibitionSuccessPath,
 } from '../../lib/exhibitionPaths'
-import { resolveEntryUserId } from '../../lib/userContext'
+import { getEntryUserId, resolveEntryUserId } from '../../lib/userContext'
+import { ExhibitionOtpModal } from './ExhibitionOtpModal'
 import { orderAtom } from '../../store/journey'
 import {
   ArrowBackIcon,
@@ -74,19 +80,44 @@ function digits10(value) {
     .slice(-10)
 }
 
-/** Read mobile from the entry URL before AppContextSync strips query params. */
-function mobileFromEntrySearch() {
-  if (typeof window === 'undefined') return ''
+const INDIAN_MOBILE_RE = /^[6-9]\d{9}$/
+
+function isValidIndianMobile(value) {
+  return INDIAN_MOBILE_RE.test(String(value || ''))
+}
+
+const INVALID_MOBILE_MESSAGE =
+  'Enter a valid 10-digit mobile number starting with 6, 7, 8 or 9.'
+const CHANGED_MOBILE_MESSAGE =
+  'Your mobile number has changed. Please verify the new number using OTP before proceeding.'
+const VERIFY_REQUIRED_MESSAGE = 'Please verify your mobile number using OTP before booking.'
+const GUEST_EXPIRED_MESSAGE =
+  'Your mobile verification has expired. Please verify your mobile number again.'
+
+/**
+ * Read login params from the entry URL before AppContextSync strips query params.
+ * Logged in = both a phone number and a user id were passed by the app.
+ */
+function entryLoginFromSearch() {
+  if (typeof window === 'undefined') return { mobile: '', loggedIn: false }
   const params = new URLSearchParams(window.location.search)
-  return digits10(
-    params.get('mobile') || params.get('phone') || params.get('phone_number') || '',
+  const mobile = digits10(
+    params.get('mobile') ||
+      params.get('phone') ||
+      params.get('phone_number') ||
+      params.get('phoneNumber') ||
+      '',
   )
+  const userId =
+    String(params.get('user_id') || params.get('userId') || '').trim() || getEntryUserId()
+  return { mobile, loggedIn: /^\d{10}$/.test(mobile) && Boolean(userId) }
 }
 
 /**
  * Entry URL (same session params as `/journey`):
  *   /exhibition?user_id=…&mobile=…&src=android|ios&versionName=…&name=…&email=…&mbt=…
- * `mobile` is optional — when present the field is locked; otherwise the user types it.
+ * Logged in (user id + mobile in URL): mobile is locked, no OTP.
+ * Guest: user types the mobile and must verify it with OTP before booking.
  */
 export function ExhibitionPage() {
   const navigate = useAppNavigate()
@@ -94,22 +125,140 @@ export function ExhibitionPage() {
   const { user } = useAppSession()
 
   const userId = resolveEntryUserId(user?.userId)
-  const [mobileLocked] = useState(() => /^\d{10}$/.test(mobileFromEntrySearch()))
-  const [mobile, setMobile] = useState(() => (mobileLocked ? mobileFromEntrySearch() : ''))
+  const [entry] = useState(entryLoginFromSearch)
+  const mobileLocked = entry.loggedIn
+  const [mobile, setMobile] = useState(() => (mobileLocked ? entry.mobile : ''))
   const [tickets, setTickets] = useState(1)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+
+  // Guest OTP: `verifiedMobileNumber` is only set after backend confirmation and is
+  // never cleared by edits — status is always derived by comparing with `mobile`.
+  const [verifiedMobileNumber, setVerifiedMobileNumber] = useState('')
+  // Guest token issued for `verifiedMobileNumber` — memory only, never persisted or logged.
+  const guestSessionRef = useRef(null)
+  const [otpRequestedMobileNumber, setOtpRequestedMobileNumber] = useState('')
+  const [otpRequestId, setOtpRequestId] = useState('')
+  const [otpOpen, setOtpOpen] = useState(false)
+  const [otpSendState, setOtpSendState] = useState('idle')
+  const [otpSendError, setOtpSendError] = useState('')
+  const [otpResendAt, setOtpResendAt] = useState(0)
+  const [mobileError, setMobileError] = useState('')
+  // Bumped on every send/close so late responses for an older OTP are ignored.
+  const otpSessionRef = useRef(0)
+
+  const isMobileVerified = mobileLocked || (mobile !== '' && mobile === verifiedMobileNumber)
+  const mobileChangedAfterVerify =
+    !mobileLocked && verifiedMobileNumber !== '' && mobile !== '' && !isMobileVerified
+  const mobileFormatError =
+    !mobileLocked && mobile.length === 10 && !isValidIndianMobile(mobile)
+      ? INVALID_MOBILE_MESSAGE
+      : ''
 
   const totals = exhibitionTotals({ tickets })
   const canInc = totals.tickets < EXHIBITION_MAX_TICKETS
   const ticketLabel = ticketsLabel(totals.tickets)
 
+  const requestOtp = useCallback(async (target) => {
+    otpSessionRef.current += 1
+    const session = otpSessionRef.current
+    setOtpRequestedMobileNumber(target)
+    setOtpRequestId('')
+    setOtpOpen(true)
+    setOtpSendState('sending')
+    setOtpSendError('')
+    try {
+      const res = await sendExhibitionOtp(target)
+      if (session !== otpSessionRef.current) return
+      // Only the newest OTP is valid server-side — always replace the request id.
+      setOtpRequestId(res.otpRequestId)
+      setOtpSendState('sent')
+      setOtpResendAt(Date.now() + res.resendAfter * 1000)
+    } catch (err) {
+      if (session !== otpSessionRef.current) return
+      setOtpSendState('error')
+      setOtpSendError(err?.message || 'Could not send OTP. Please try again.')
+      const wait = err?.status === 429 ? err.retryAfter || EXHIBITION_OTP_RESEND_SECONDS : 0
+      setOtpResendAt(wait ? Date.now() + wait * 1000 : 0)
+    }
+  }, [])
+
+  function clearGuestVerification() {
+    guestSessionRef.current = null
+    setVerifiedMobileNumber('')
+  }
+
+  function onVerifyMobile() {
+    if (mobileLocked || otpSendState === 'sending') return
+    if (!isValidIndianMobile(mobile)) {
+      setMobileError(INVALID_MOBILE_MESSAGE)
+      return
+    }
+    setMobileError('')
+    if (isMobileVerified) return
+    requestOtp(mobile)
+  }
+
+  async function onSubmitOtp(otp) {
+    const session = otpSessionRef.current
+    const target = otpRequestedMobileNumber
+    let result
+    try {
+      result = await verifyExhibitionOtp({ mobile: target, otp, otpRequestId })
+    } catch (err) {
+      // Dead OTP (expired / replaced / out of attempts): allow an immediate resend.
+      if (
+        session === otpSessionRef.current &&
+        (err?.status === 410 || (err?.status === 401 && err?.attemptsLeft === 0))
+      ) {
+        setOtpRequestId('')
+        setOtpResendAt(0)
+      }
+      throw err
+    }
+    const { guestToken, expiresAt } = result
+    if (session !== otpSessionRef.current) return
+    // The OTP proves ownership of the number it was sent to, not the live input.
+    guestSessionRef.current = { mobile: target, token: guestToken, expiresAt }
+    setVerifiedMobileNumber(target)
+    setError('')
+    closeOtp()
+  }
+
+  function closeOtp() {
+    otpSessionRef.current += 1
+    setOtpOpen(false)
+    setOtpSendState('idle')
+    setOtpSendError('')
+  }
+
+  function onMobileInput(value) {
+    const raw = String(value || '').replace(/\D/g, '')
+    if (raw.length > 10) {
+      setMobileError('Enter only the 10-digit number, without +91 or 0.')
+      return
+    }
+    setMobile(raw)
+    setMobileError('')
+    if (error) setError('')
+  }
+
   function validate() {
-    if (!userId) return 'User id is missing. Please reopen from the app.'
-    if (!/^\d{10}$/.test(mobile)) {
-      return mobileLocked
-        ? 'Mobile number is missing. Please reopen from the app.'
-        : 'Enter a valid 10-digit mobile number'
+    if (!mobileLocked) {
+      if (!isValidIndianMobile(mobile)) return INVALID_MOBILE_MESSAGE
+      if (mobile !== verifiedMobileNumber) {
+        return mobileChangedAfterVerify ? CHANGED_MOBILE_MESSAGE : VERIFY_REQUIRED_MESSAGE
+      }
+      const session = guestSessionRef.current
+      if (!session || session.mobile !== verifiedMobileNumber || session.expiresAt <= Date.now()) {
+        clearGuestVerification()
+        return GUEST_EXPIRED_MESSAGE
+      }
+    } else {
+      if (!userId) return 'User id is missing. Please reopen from the app.'
+      if (!/^\d{10}$/.test(mobile)) {
+        return 'Mobile number is missing. Please reopen from the app.'
+      }
     }
     if (totals.tickets < 1) return 'Select at least one ticket'
     return ''
@@ -122,7 +271,15 @@ export function ExhibitionPage() {
     if (problem) return
     setBusy(true)
     try {
-      const order = await createExhibitionOrderAndInitiatePg({ mobile, tickets, userId })
+      // Guests: mobile comes from the guest token server-side; no user_id is sent.
+      const input = mobileLocked
+        ? { mobile, tickets, userId }
+        : {
+            mobile: verifiedMobileNumber,
+            tickets,
+            guestToken: guestSessionRef.current.token,
+          }
+      const order = await createExhibitionOrderAndInitiatePg(input)
       if (order.mockConfirmed || !order.pgInitiate) {
         navigate(exhibitionSuccessPath(order.orderId), { replace: true })
         return
@@ -130,7 +287,12 @@ export function ExhibitionPage() {
       setOrder(order)
       navigate(EXHIBITION_PAYMENT, { replace: true })
     } catch (err) {
-      setError(err?.message || 'Could not start payment')
+      if (!mobileLocked && err?.guestTokenExpired) {
+        clearGuestVerification()
+        setError(GUEST_EXPIRED_MESSAGE)
+      } else {
+        setError(err?.message || 'Could not start payment')
+      }
     } finally {
       setBusy(false)
     }
@@ -175,28 +337,99 @@ export function ExhibitionPage() {
           </div>
 
           <h3 className="ex__heading">Visitor Details</h3>
-          <label className={`ex__field${mobileLocked ? ' is-locked' : ''}`}>
-            <PhoneIcon size={22} />
-            <span className="ex__field-col">
-              <span className="ex__field-label">Mobile Number</span>
-              <input
-                value={mobile}
-                type="tel"
-                inputMode="numeric"
-                maxLength={10}
-                readOnly={mobileLocked}
-                disabled={mobileLocked}
-                aria-readonly={mobileLocked || undefined}
-                placeholder={mobileLocked ? 'Not available' : 'Enter 10-digit mobile'}
-                autoComplete="tel"
-                onChange={
-                  mobileLocked
-                    ? undefined
-                    : (event) => setMobile(digits10(event.target.value))
-                }
-              />
-            </span>
-          </label>
+          {mobileLocked ? (
+            <label className="ex__field is-locked">
+              <PhoneIcon size={22} />
+              <span className="ex__field-col">
+                <span className="ex__field-label">Mobile Number</span>
+                <input
+                  value={mobile}
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
+                  readOnly
+                  disabled
+                  aria-readonly
+                  placeholder="Not available"
+                  autoComplete="tel"
+                />
+              </span>
+            </label>
+          ) : (
+            <>
+              <div
+                className={`ex__field ex__field--verify${
+                  isMobileVerified ? ' is-verified' : ''
+                }${mobileError || mobileFormatError ? ' is-invalid' : ''}`}
+              >
+                <PhoneIcon size={22} />
+                <label className="ex__field-col" htmlFor="ex-mobile">
+                  <span className="ex__field-label">
+                    Mobile Number
+                    <span
+                      className={`ex__verify-status${isMobileVerified ? ' is-verified' : ''}`}
+                    >
+                      {isMobileVerified ? 'Verified' : 'Not Verified'}
+                    </span>
+                  </span>
+                  <span className="ex__field-input">
+                    <span className="ex__field-isd" aria-hidden="true">
+                      +91
+                    </span>
+                    <input
+                      id="ex-mobile"
+                      value={mobile}
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
+                      placeholder="10-digit mobile"
+                      autoComplete="tel-national"
+                      aria-describedby="ex-mobile-msg"
+                      aria-invalid={mobileError || mobileFormatError ? true : undefined}
+                      onChange={(event) => onMobileInput(event.target.value)}
+                    />
+                  </span>
+                </label>
+                {isMobileVerified ? (
+                  <span className="ex__verified-tick" aria-label="Mobile number verified">
+                    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                      <path
+                        d="m3 7.2 2.6 2.6L11 4.4"
+                        stroke="#fff"
+                        strokeWidth="2"
+                        fill="none"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="ex__verify-btn"
+                    disabled={otpSendState === 'sending' || mobile.length === 0}
+                    onClick={onVerifyMobile}
+                  >
+                    {otpSendState === 'sending' && !otpOpen ? 'Sending…' : 'Verify'}
+                  </button>
+                )}
+              </div>
+              <p
+                id="ex-mobile-msg"
+                className={`ex__field-msg${
+                  mobileError || mobileFormatError || mobileChangedAfterVerify ? ' is-error' : ''
+                }${isMobileVerified ? ' is-ok' : ''}`}
+                role={mobileError ? 'alert' : undefined}
+              >
+                {mobileError ||
+                  mobileFormatError ||
+                  (mobileChangedAfterVerify ? CHANGED_MOBILE_MESSAGE : '') ||
+                  (isMobileVerified
+                    ? `+91 ${mobile} verified`
+                    : 'Verify your mobile number with OTP to book tickets.')}
+              </p>
+            </>
+          )}
         </section>
 
         <section className="ex__card ex__card--tickets" aria-label="Number of tickets">
@@ -247,6 +480,21 @@ export function ExhibitionPage() {
           {busy ? 'Processing…' : 'Proceed to Book'}
         </button>
       </footer>
+
+      {!mobileLocked && otpOpen ? (
+        <ExhibitionOtpModal
+          key={otpRequestedMobileNumber}
+          targetMobile={otpRequestedMobileNumber}
+          currentMobile={mobile}
+          sendState={otpSendState}
+          sendError={otpSendError}
+          otpUsable={Boolean(otpRequestId)}
+          resendAt={otpResendAt}
+          onResend={() => requestOtp(otpRequestedMobileNumber)}
+          onVerify={onSubmitOtp}
+          onClose={closeOtp}
+        />
+      ) : null}
     </div>
   )
 }

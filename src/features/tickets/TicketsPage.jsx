@@ -508,12 +508,28 @@ function MetroRouteTimeline({ from, to, fromRole, toRole, durationMin }) {
   )
 }
 
-function MetroQrPanel({ ticket, flipDirection }) {
+/** True once local time passes `validUntilMs`; re-renders exactly at the cutoff. */
+function useExpiredAt(validUntilMs) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (validUntilMs == null) return undefined
+    const wait = validUntilMs - Date.now()
+    if (wait <= 0) return undefined
+    // setTimeout overflows past ~24.8 days.
+    const id = window.setTimeout(() => setNow(Date.now()), Math.min(wait + 50, 2 ** 31 - 1))
+    return () => window.clearTimeout(id)
+  }, [validUntilMs, now])
+  return validUntilMs != null && now > validUntilMs
+}
+
+function MetroQrPanel({ ticket, flipDirection, expired }) {
   const ticketQr = String(ticket.ticketQr || '').trim()
   const isImageQr = ticketQr.startsWith('data:image')
 
   let qrNode
-  if (isImageQr) {
+  if (expired) {
+    qrNode = <ExpiredQrFrame size={179} className="mt-qr" />
+  } else if (isImageQr) {
     qrNode = (
       <img
         src={ticketQr}
@@ -532,10 +548,10 @@ function MetroQrPanel({ ticket, flipDirection }) {
   }
 
   return (
-    <article className="mt-metro-qr-card">
+    <article className={`mt-metro-qr-card${expired ? ' is-expired' : ''}`}>
       <div className="mt-metro-qr-card__top">
         <div className="mt-metro-validity">
-          <span className="mt-metro-validity__label">Valid till</span>
+          <span className="mt-metro-validity__label">{expired ? 'Ticket expired' : 'Valid till'}</span>
           <strong className="mt-metro-validity__value">{ticket.validTill || '—'}</strong>
         </div>
         <img className="mt-metro-qr-card__emblem" src={hyderabadMetroLogo} alt="Hyderabad Metro Rail" draggable={false} />
@@ -543,11 +559,11 @@ function MetroQrPanel({ ticket, flipDirection }) {
 
       <div className="mt-metro-qr-card__divider" role="presentation" />
 
-      <TicketQrFlip flipDirection={flipDirection}>{qrNode}</TicketQrFlip>
+      <TicketQrFlip flipDirection={flipDirection} showScan={!expired}>{qrNode}</TicketQrFlip>
 
       <div className="mt-metro-info">
         <InfoIcon size={24} className="mt-metro-info__icon" />
-        <p>{ticket.qrHint}</p>
+        <p>{expired ? 'This ticket cannot be used now. Validity has expired.' : ticket.qrHint}</p>
       </div>
     </article>
   )
@@ -557,9 +573,10 @@ function MetroTicket({ ticket, onDropService, qrFlipDirection }) {
   const showFare = ticket.fareInr != null && Number(ticket.fareInr) > 0
   const platformLabel =
     ticket.platformNo != null && ticket.platformNo !== '' ? ticket.platformNo : '—'
+  const expired = useExpiredAt(ticket.validUntilMs)
 
   return (
-    <div className="mt-ticket mt-ticket--metro">
+    <div className={`mt-ticket mt-ticket--metro${expired ? ' is-expired' : ''}`}>
       <article className="mt-metro-card">
         <header className="mt-metro-card__banner">
           <span className="mt-metro-card__ref">Ref ID: {ticket.refId}</span>
@@ -596,7 +613,7 @@ function MetroTicket({ ticket, onDropService, qrFlipDirection }) {
         </div>
       </article>
 
-      <MetroQrPanel ticket={ticket} flipDirection={qrFlipDirection} />
+      <MetroQrPanel ticket={ticket} flipDirection={qrFlipDirection} expired={expired} />
 
       {/* <button type="button" className="mt-bus-drop" onClick={() => onDropService?.(ticket)}>
         Drop Service

@@ -322,3 +322,21 @@
   font-weight: 500;
   letter-spacing: 0.01em;
 }
+
+.mt-metro-qr-card.is-expired .mt-metro-validity__label {
+  color: #b91c1c;
+  font-weight: 700;
+}
+
+.mt-metro-qr-card.is-expired .mt-metro-info {
+  background: #fef2f2;
+}
+
+.mt-metro-qr-card.is-expired .mt-metro-info p {
+  color: #991b1b;
+  font-weight: 600;
+}
+
+.mt-metro-qr-card.is-expired .mt-metro-info__icon {
+  color: #b91c1c;
+}

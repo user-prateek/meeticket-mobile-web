@@ -98,18 +98,6 @@ export function WalkerPassDetailsPage() {
       return undefined
     }
 
-    if (!mbt) {
-      setStatus('loading')
-      setError('')
-      const timer = window.setTimeout(() => {
-        if (!resolveMbt(user)) {
-          setError('Missing mbt — open as /walker-pass?mbt=<token>')
-          setStatus('error')
-        }
-      }, 1500)
-      return () => window.clearTimeout(timer)
-    }
-
     const controller = new AbortController()
     setStatus('loading')
     setError('')
@@ -127,7 +115,7 @@ export function WalkerPassDetailsPage() {
       })
 
     return () => controller.abort()
-  }, [typeId, parkId, mbt, reloadKey, user])
+  }, [typeId, parkId, reloadKey])
 
   function goApply() {
     if (!pass) return

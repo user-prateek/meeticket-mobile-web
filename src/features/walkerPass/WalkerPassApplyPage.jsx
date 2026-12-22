@@ -166,7 +166,7 @@ export function WalkerPassApplyPage() {
   const set = (key) => (value) => setForm((prev) => ({ ...prev, [key]: value }))
 
   useEffect(() => {
-    if (!typeId || !mbt) return undefined
+    if (!typeId) return undefined
     const controller = new AbortController()
     loadWalkerPassDetails(typeId, parkId, { signal: controller.signal })
       .then((detail) => {
@@ -178,7 +178,7 @@ export function WalkerPassApplyPage() {
         setLoadError(err?.message || 'Could not load selected pass')
       })
     return () => controller.abort()
-  }, [typeId, parkId, mbt])
+  }, [typeId, parkId])
 
   const priceLabel = useMemo(() => pass?.price || '—', [pass])
 
@@ -240,23 +240,14 @@ export function WalkerPassApplyPage() {
 
     setPaying(true)
     try {
-      // Live path: AddPassUserDetails → IntiateTransactionforCard → Paytm…
-      // Paytm checkout is still skipped; we stop after a successful initiate.
-      const result = await submitWalkerPassApplication({
+      await submitWalkerPassApplication({
         parkId: pass.parkId || parkId,
         pass,
         form,
         userImage: selfieFile,
         idProofImage: aadharFile,
       })
-
-      const qs = new URLSearchParams({
-        type: String(pass.id),
-        parkId: String(pass.parkId || parkId),
-      })
-      if (result.orderId) qs.set('order', result.orderId)
-      if (result.passUserId) qs.set('passUserId', String(result.passUserId))
-      navigate(`/walker-pass/success?${qs.toString()}`)
+      navigate('/walker-pass/payment')
     } catch (err) {
       setError(err?.message || 'Could not start payment')
     } finally {

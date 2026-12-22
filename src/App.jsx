@@ -137,6 +137,11 @@ const WalkerPassApplyPage = lazy(() =>
     default: m.WalkerPassApplyPage,
   })),
 )
+const WalkerPassPaymentPage = lazy(() =>
+  import('./features/walkerPass/WalkerPassPaymentPage').then((m) => ({
+    default: m.WalkerPassPaymentPage,
+  })),
+)
 const WalkerPassSuccessPage = lazy(() =>
   import('./features/walkerPass/WalkerPassSuccessPage').then((m) => ({
     default: m.WalkerPassSuccessPage,
@@ -386,6 +391,7 @@ export default function App() {
                     <Route path="/walker-pass" element={<WalkerPassTypesPage />} />
                     <Route path="/walker-pass/details" element={<WalkerPassDetailsPage />} />
                     <Route path="/walker-pass/apply" element={<WalkerPassApplyPage />} />
+                    <Route path="/walker-pass/payment" element={<WalkerPassPaymentPage />} />
                     <Route path="/walker-pass/success" element={<WalkerPassSuccessPage />} />
                     <Route path="/exhibition" element={<ExhibitionPage />} />
                     <Route path="/exhibition/payment" element={<PaymentPage />} />

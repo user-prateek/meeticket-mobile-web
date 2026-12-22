@@ -66,19 +66,6 @@ export function WalkerPassTypesPage() {
   const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
-    if (!mbt) {
-      setStatus('loading')
-      setError('')
-      const timer = window.setTimeout(() => {
-        if (!resolveMbt(user)) {
-          setPasses([])
-          setError('Missing mbt — open as /walker-pass?mbt=<token>&parkId=<id>')
-          setStatus('error')
-        }
-      }, 1500)
-      return () => window.clearTimeout(timer)
-    }
-
     const controller = new AbortController()
     setStatus((prev) => (prev === 'ready' ? prev : 'loading'))
     setError('')
@@ -95,7 +82,7 @@ export function WalkerPassTypesPage() {
       })
 
     return () => controller.abort()
-  }, [mbt, parkId, reloadKey, user])
+  }, [parkId, reloadKey])
 
   function openDetails(pass) {
     rememberSelectedWalkerPass(pass)

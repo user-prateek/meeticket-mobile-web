@@ -8,11 +8,11 @@ import quarterlyImg from '../features/walkerPass/assets/quarterly.png'
 
 const SELECTED_PASS_KEY = 'mt:walker-pass:selected'
 const LAST_APPLY_KEY = 'mt:walker-pass:last-apply'
-const MESEWA_HEADERS = {
-  'x-meesewa-version': '5.1',
-  'x-meesewa-code': 'meeseva',
-}
-
+const PENDING_PAYMENT_KEY = 'mt:walker-pass:pending-payment'
+const ORDER_STATUS_POLL_MS = 4000
+const ORDER_STATUS_MAX_ATTEMPTS = 15
+const WEB_APK_VERSION = 'web-1.0'
+const WEB_MODEL = 'WEB'
 const PASS_COLORS = ['#3880FF', '#00684D', '#008B8B', '#0B1220']
 
 function toNumber(value) {
@@ -40,10 +40,10 @@ export function walkerPassAuthHeaders(extra = {}) {
   if (!token) {
     throw new Error('Missing mbt — open Walker’s Pass with ?mbt=<token> in the URL')
   }
+  // Park API CORS only allows Content-Type + Authorization; x-meesewa-* fails preflight.
   return {
     accept: '*/*',
     Authorization: `Bearer ${token}`,
-    ...MESEWA_HEADERS,
     ...extra,
   }
 }
@@ -110,6 +110,26 @@ export function readWalkerApplyResult() {
   }
 }
 
+export function rememberPendingWalkerPassPayment(payload) {
+  if (typeof sessionStorage === 'undefined' || !payload) return
+  sessionStorage.setItem(PENDING_PAYMENT_KEY, JSON.stringify({ ...payload, at: Date.now() }))
+}
+
+export function readPendingWalkerPassPayment() {
+  if (typeof sessionStorage === 'undefined') return null
+  try {
+    const raw = sessionStorage.getItem(PENDING_PAYMENT_KEY)
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    return null
+  }
+}
+
+export function clearPendingWalkerPassPayment() {
+  if (typeof sessionStorage === 'undefined') return
+  sessionStorage.removeItem(PENDING_PAYMENT_KEY)
+}
+
 function pickPassImage(name = '') {
   const lower = String(name).toLowerCase()
   if (lower.includes('annual') || lower.includes('year')) return annualImg
@@ -158,7 +178,7 @@ function validityScope(pass) {
   return validityNote(pass)
 }
 
-function normalizePass(item, index, parkId, facilityName, serviceId) {
+function normalizePass(item, index, parkId, facilityName, serviceId, facilityId) {
   const masterId = item?.passLocationMasterId ?? item?.PassLocationMasterId
   if (masterId == null || masterId === '') return null
   const name = titleCasePassName(item?.passName || item?.PassName || "Walker's Pass")
@@ -172,6 +192,7 @@ function normalizePass(item, index, parkId, facilityName, serviceId) {
     passLocationMasterId: Number(masterId) || masterId,
     parkId: String(parkId || '').trim(),
     serviceId: String(serviceId || '').trim(),
+    facilityId: String(facilityId || '').trim(),
     facilityName: String(facilityName || "Walker's Pass").trim(),
     name,
     kind,
@@ -209,7 +230,7 @@ function normalizePass(item, index, parkId, facilityName, serviceId) {
 
 /**
  * GET Master/GetPassLocationMasters?parkId=
- * Requires `mbt` from entry URL (Bearer) + meeseva headers.
+ * Plain GET without auth or custom headers (avoids CORS preflight).
  */
 export async function fetchWalkerPassTypes(parkId, { signal } = {}) {
   if (!urls.walkerPassLocations) {
@@ -218,14 +239,43 @@ export async function fetchWalkerPassTypes(parkId, { signal } = {}) {
   const resolvedParkId = String(parkId || walkerPassDefaultParkId).trim()
   if (!resolvedParkId) throw new Error('Missing parkId')
 
-  const data = await GetRequest(
-    urls.walkerPassLocations,
-    { parkId: resolvedParkId },
-    { signal, headers: walkerPassAuthHeaders() },
-  )
+  const url = `${urls.walkerPassLocations}${new URLSearchParams({ parkId: resolvedParkId }).toString()}`
+  let response
+  try {
+    response = await fetch(url, { signal })
+  } catch (error) {
+    if (error?.name === 'AbortError') throw error
+    const err = new Error(
+      error?.message?.includes('Failed to fetch')
+        ? 'Network error — check CORS or API availability'
+        : error?.message || 'Network request failed',
+    )
+    err.cause = error
+    throw err
+  }
+
+  const text = await response.text()
+  let data = null
+  try {
+    data = text ? JSON.parse(text) : null
+  } catch {
+    data = text?.trim() ? text.trim() : null
+  }
+  if (!response.ok) {
+    const message =
+      (data && typeof data === 'object' && (data.message || data.error || data.title)) ||
+      (typeof data === 'string' && data) ||
+      text?.slice(0, 200) ||
+      `Request failed (${response.status})`
+    const err = new Error(String(message))
+    err.status = response.status
+    err.body = data
+    throw err
+  }
 
   const facilityName =
     data?.facility?.displayName || data?.facility?.name || "Walker's Pass"
+  const facilityId = data?.facility?.id || data?.facility?.facilityId || ''
   const services = Array.isArray(data?.service)
     ? data.service
     : Array.isArray(data?.services)
@@ -241,7 +291,8 @@ export async function fetchWalkerPassTypes(parkId, { signal } = {}) {
         passes.length,
         resolvedParkId,
         facilityName,
-        service?.id || service?.facilityId,
+        service?.id || service?.serviceId,
+        facilityId || service?.facilityId,
       )
       if (normalized) passes.push(normalized)
     }
@@ -320,7 +371,7 @@ export async function addWalkerPassUserDetails(
   try {
     response = await fetch(urls.walkerPassAddUser, {
       method: 'POST',
-      headers: walkerPassAuthHeaders({ Accept: 'application/json' }),
+      headers: walkerPassAuthHeaders({ accept: 'application/json' }),
       body,
       signal,
     })
@@ -367,21 +418,54 @@ export async function addWalkerPassUserDetails(
   }
 }
 
+function isIosDevice() {
+  if (typeof navigator === 'undefined') return false
+  return /iPad|iPhone|iPod/i.test(navigator.userAgent || '')
+}
+
+function paytmCheckoutJsUrl(mid, isStaging) {
+  if (!mid) return ''
+  const host = isStaging ? 'securegw-stage.paytm.in' : 'securegw.paytm.in'
+  return `https://${host}/merchantpgpui/checkoutjs/merchants/${encodeURIComponent(mid)}.js`
+}
+
+function parseWalkerPaytmSession(data) {
+  const nested =
+    data?.data && typeof data.data === 'object'
+      ? data.data
+      : data?.body && typeof data.body === 'object'
+        ? data.body
+        : data || {}
+  const mid = String(nested?.mid || nested?.MID || '').trim()
+  const isStaging = Boolean(nested?.isStaging)
+  return {
+    orderId: String(nested?.orderId || nested?.OrderId || nested?.ORDERID || '').trim(),
+    mid,
+    txnToken: String(nested?.txnToken || nested?.txn_token || nested?.TxnToken || '').trim(),
+    tokenType: String(nested?.tokenType || 'TXN_TOKEN').trim() || 'TXN_TOKEN',
+    amount: String(nested?.amount || nested?.txnAmount || '').trim(),
+    checkoutJsUrl:
+      String(nested?.checkoutJsUrl || nested?.checkoutJSUrl || '').trim() ||
+      paytmCheckoutJsUrl(mid, isStaging),
+    callbackUrl: String(nested?.callbackUrl || '').trim(),
+  }
+}
+
 /**
- * POST v2/PaymentTransaction/IntiateTransactionforCard
- * Live path before Paytm. Spelling Intiate is intentional (server).
+ * POST BotanicalWalkersPassWeb/Transaction
+ * Creates the park order and returns the Paytm session (orderId + txnToken).
  */
 export async function initiateWalkerPassPayment(
   {
     parkId,
-    amount,
+    pass,
+    passUserDetailsId,
+    mobileNumber,
     paymentType = 'UPI',
-    passLocationMasterId,
-    passUserId,
   },
   { signal } = {},
 ) {
-  if (!urls.walkerPassInitiatePayment) {
+  if (!urls.walkerPassWebTransaction) {
     throw new Error('Park API is not configured (VITE_PARK_API_BASE_URL)')
   }
 
@@ -390,42 +474,181 @@ export async function initiateWalkerPassPayment(
     throw new Error('Missing user_id — open Walker’s Pass with ?user_id=…&mbt=…')
   }
 
-  const payAmount = toNumber(amount)
+  const payAmount = toNumber(pass?.amount)
   if (!(payAmount > 0)) throw new Error('Pass amount is missing')
 
-  const payload = {
-    parkId: String(parkId),
-    customerId,
-    paymentType,
-    amount: String(payAmount),
-  }
-  if (passLocationMasterId != null && passLocationMasterId !== '') {
-    payload.passLocationMasterId = Number(passLocationMasterId) || passLocationMasterId
-  }
-  if (passUserId != null && passUserId !== '') {
-    payload.passUserId = passUserId
+  const detailsId = Number(passUserDetailsId)
+  if (!Number.isFinite(detailsId) || detailsId <= 0) {
+    throw new Error('Pass registration id is missing')
   }
 
-  const data = await PostRequest(urls.walkerPassInitiatePayment, payload, {
+  const resolvedParkId = String(parkId || pass?.parkId || '').trim()
+  const mobile = String(mobileNumber || '').trim()
+  const bookingDate = new Date().toISOString()
+
+  const payload = {
+    amount: payAmount,
+    customerId,
+    passUserDetailsId: detailsId,
+    parkId: resolvedParkId,
+    departmentId: 0,
+    bookingDate,
+    bookingReqDTOs: {
+      totalAmount: payAmount,
+      userId: customerId,
+      parkId: resolvedParkId,
+      mobileModelNumber: WEB_MODEL,
+      apkverion: WEB_APK_VERSION,
+      transactionId: '',
+      posOrderId: '',
+      resultMessage: '',
+      resultStatus: '',
+      paymentMode: paymentType,
+      bookingDate,
+      bookingDetailsReqDTOs: [
+        {
+          quantity: 1,
+          unitAmount: payAmount,
+          facilityId: String(pass?.facilityId || ''),
+          serviceId: String(pass?.serviceId || ''),
+          serviceVarientId: String(pass?.passLocationMasterId ?? pass?.id ?? ''),
+          qrcode: '',
+          slotId: '',
+          languageId: '',
+          groupId: '',
+        },
+      ],
+      mobileNumber: mobile,
+      isPaymentFailed: false,
+    },
+    isIOS: isIosDevice(),
+    paymentType,
+    mobileNumber: mobile,
+    mobileModelNumber: WEB_MODEL,
+    apkverion: WEB_APK_VERSION,
+  }
+
+  const data = await PostRequest(urls.walkerPassWebTransaction, payload, {
     signal,
     headers: walkerPassAuthHeaders({ 'Content-Type': 'application/json' }),
   })
 
-  const nested = data?.data && typeof data.data === 'object' ? data.data : data
+  const paytm = parseWalkerPaytmSession(data)
+  if (!paytm.orderId) throw new Error('Payment orderId missing from initiate response')
+  if (!paytm.txnToken || !paytm.checkoutJsUrl) {
+    throw new Error('Paytm checkout fields missing from initiate response')
+  }
+
+  return {
+    raw: data,
+    ...paytm,
+    amount: paytm.amount || String(payAmount),
+  }
+}
+
+function normalizeWalkerOrderStatus(data) {
+  const nested =
+    data?.data && typeof data.data === 'object'
+      ? data.data
+      : data && typeof data === 'object'
+        ? data
+        : {}
+  const resultInfo = nested?.body?.resultInfo || nested?.resultInfo || {}
+  const resultStatus = String(
+    nested?.resultStatus ||
+      nested?.STATUS ||
+      nested?.status ||
+      nested?.paymentStatus ||
+      resultInfo?.resultStatus ||
+      '',
+  )
+    .trim()
+    .toUpperCase()
+
+  const passSource =
+    nested?.passDetails && typeof nested.passDetails === 'object'
+      ? nested.passDetails
+      : nested?.viewPass && typeof nested.viewPass === 'object'
+        ? nested.viewPass
+        : nested
+  const pass =
+    passSource?.passUserDetailsId != null ||
+    passSource?.PassUserDetailsId != null ||
+    passSource?.userName ||
+    passSource?.validTo
+      ? normalizeWalkerViewPass(passSource)
+      : null
+
+  const isSuccess =
+    ['TXN_SUCCESS', 'SUCCESS', 'S'].includes(resultStatus) || (!resultStatus && Boolean(pass))
+  const isPending =
+    !isSuccess && (!resultStatus || ['PENDING', 'TXN_PENDING', 'PENDING_STATUS'].includes(resultStatus))
+
   return {
     raw: data,
     orderId: String(nested?.orderId || nested?.OrderId || '').trim(),
-    transId: String(nested?.transId || nested?.txnId || '').trim(),
-    txnToken: String(nested?.txnToken || '').trim(),
-    mid: String(nested?.mid || '').trim(),
-    redirectUrl: String(nested?.redirectUrl || '').trim(),
-    callbackUrl: String(nested?.callbackUrl || '').trim(),
+    resultStatus,
+    isSuccess,
+    isPending,
+    resultMsg: String(
+      nested?.resultMsg || nested?.RESPMSG || resultInfo?.resultMsg || data?.message || '',
+    ).trim(),
+    txnId: nested?.txnId != null ? String(nested.txnId) : null,
+    passUserDetailsId: String(
+      pass?.passUserDetailsId || nested?.passUserDetailsId || nested?.PassUserDetailsId || '',
+    ).trim(),
+    pass,
   }
 }
 
 /**
- * Apply flow: register user (best-effort) → initiate payment.
- * Paytm checkout is skipped (same as Bus Pass).
+ * POST BotanicalWalkersPassWeb/OrderStatusCall/{orderId}?Apkverion=&MobileModelNumber=
+ * No body. Confirms Paytm status server-side and returns the issued pass.
+ */
+export async function fetchWalkerPassOrderStatus(orderId, { signal } = {}) {
+  if (!urls.walkerPassWebOrderStatus) {
+    throw new Error('Park API is not configured (VITE_PARK_API_BASE_URL)')
+  }
+  const id = String(orderId || '').trim()
+  if (!id) throw new Error('Missing orderId')
+
+  const qs = new URLSearchParams({ Apkverion: WEB_APK_VERSION, MobileModelNumber: WEB_MODEL })
+  const data = await PostRequest(
+    `${urls.walkerPassWebOrderStatus}/${encodeURIComponent(id)}?${qs.toString()}`,
+    {},
+    { signal, noBody: true, headers: walkerPassAuthHeaders() },
+  )
+  return normalizeWalkerOrderStatus(data)
+}
+
+/** Poll OrderStatusCall until the payment leaves PENDING. */
+export async function pollWalkerPassOrderStatus(
+  orderId,
+  {
+    signal,
+    intervalMs = ORDER_STATUS_POLL_MS,
+    maxAttempts = ORDER_STATUS_MAX_ATTEMPTS,
+    onTick,
+  } = {},
+) {
+  let last = null
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    if (signal?.aborted) {
+      const err = new Error('Aborted')
+      err.name = 'AbortError'
+      throw err
+    }
+    last = await fetchWalkerPassOrderStatus(orderId, { signal })
+    onTick?.(last, attempt)
+    if (!last.isPending) return last
+    await new Promise((resolve) => setTimeout(resolve, intervalMs))
+  }
+  return last
+}
+
+/**
+ * Apply flow: AddPassUserDetails → BotanicalWalkersPassWeb/Transaction.
+ * Result is stored as the pending payment for `/walker-pass/payment`.
  */
 export async function submitWalkerPassApplication(
   {
@@ -437,34 +660,28 @@ export async function submitWalkerPassApplication(
   },
   { signal } = {},
 ) {
-  let passUserId = null
-  let registerError = null
-
-  try {
-    const registered = await addWalkerPassUserDetails(
-      {
-        parkId,
-        passLocationMasterId: pass?.passLocationMasterId ?? pass?.id,
-        form,
-        userImage,
-        idProofImage,
-      },
-      { signal },
-    )
-    passUserId = registered.passUserId
-  } catch (err) {
-    if (err?.name === 'AbortError') throw err
-    // Validation (400) should block; DB 500 after multipart accept is a known backend issue.
-    if (err?.status && err.status < 500) throw err
-    registerError = err?.message || 'Registration failed'
+  const registered = await addWalkerPassUserDetails(
+    {
+      parkId,
+      passLocationMasterId: pass?.passLocationMasterId ?? pass?.id,
+      form,
+      userImage,
+      idProofImage,
+    },
+    { signal },
+  )
+  const passUserId = registered.passUserId
+  if (!passUserId) {
+    throw new Error('Could not register pass holder — passUserDetailsId missing')
   }
 
+  const mobile = String(form?.mobile || '').trim()
   const payment = await initiateWalkerPassPayment(
     {
       parkId,
-      amount: pass?.amount,
-      passLocationMasterId: pass?.passLocationMasterId ?? pass?.id,
-      passUserId,
+      pass,
+      passUserDetailsId: passUserId,
+      mobileNumber: mobile,
     },
     { signal },
   )
@@ -475,14 +692,19 @@ export async function submitWalkerPassApplication(
     passName: pass?.name || '',
     amount: pass?.amount,
     passUserId,
-    registerError,
     orderId: payment.orderId,
-    transId: payment.transId,
     holderName: String(form?.fullName || '').trim(),
-    mobile: String(form?.mobile || '').trim(),
+    mobile,
     photoUrl: userImage ? URL.createObjectURL(userImage) : '',
   }
   rememberWalkerApplyResult(result)
+  rememberPendingWalkerPassPayment({
+    ...result,
+    txnToken: payment.txnToken,
+    tokenType: payment.tokenType,
+    checkoutJsUrl: payment.checkoutJsUrl,
+    paytmAmount: payment.amount,
+  })
   return result
 }
 

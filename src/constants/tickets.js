@@ -414,7 +414,7 @@ function parseMetroExpiryTime(value) {
 }
 
 function formatMetroValidTill(value) {
-  const d = parseMetroExpiryTime(value)
+  const d = value instanceof Date ? value : parseMetroExpiryTime(value)
   if (!d) return value ? String(value).trim() : ''
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
   const pad = (n) => String(n).padStart(2, '0')
@@ -468,6 +468,25 @@ function resolveLegFareInr(leg, pgStatus) {
   const orderAmount = readOrderAmountInr(pgStatus)
   if (orderAmount != null && legs.length === 1) return orderAmount
   return null
+}
+
+function parseBookingDate(value) {
+  if (!value) return null
+  const d = new Date(String(value).replace(' ', 'T'))
+  return Number.isNaN(d.getTime()) ? null : d
+}
+
+/** Metro tickets are valid only until local midnight of the booking day, regardless of backend expiry. */
+function metroBookingDayEnd(leg, details) {
+  const booked =
+    parseBookingDate(details?.paid_date_time) ||
+    parseBookingDate(leg.booking_confirmed_at) ||
+    parseBookingDate(leg.created_at) ||
+    parseBookingDate(leg.ExpectedStartTime || leg.expectedStartTime)
+  if (!booked) return null
+  const end = new Date(booked)
+  end.setHours(23, 59, 59, 999)
+  return end
 }
 
 function issuedOnFromLeg(leg, details, fallback) {
@@ -638,6 +657,7 @@ function ticketFromPgLeg(leg, { journey, trip, index, tabId, pgStatus, lastMile 
     const childCount = Number(leg.child_count ?? details?.child_count ?? 0) || 0
     const adultCount = leg.adult_count ?? details?.adult_count ?? defaults.pax
     const expectedDurationMin = durationMinFromExpectedTimes(leg)
+    const dayEnd = metroBookingDayEnd(leg, details)
     return {
       ...defaults,
       ...base,
@@ -660,9 +680,12 @@ function ticketFromPgLeg(leg, { journey, trip, index, tabId, pgStatus, lastMile 
       ).toUpperCase(),
       durationMin: expectedDurationMin ?? defaults.durationMin,
       validTill:
-        formatMetroValidTill(
-          leg.ticket_expiry_time || leg.ticketExpiryTime || details?.ticket_expiry_time,
-        ) || defaults.validTill,
+        (dayEnd
+          ? formatMetroValidTill(dayEnd)
+          : formatMetroValidTill(
+              leg.ticket_expiry_time || leg.ticketExpiryTime || details?.ticket_expiry_time,
+            )) || defaults.validTill,
+      validUntilMs: dayEnd ? dayEnd.getTime() : null,
       ticketQr,
       bookingReferenceNumber: bookingRef || ticketId || null,
       qrPayload: ticketQr,

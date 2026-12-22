@@ -87,11 +87,8 @@ export const busPassDistrictId = Number(import.meta.env.VITE_BUS_PASS_DIST_ID ||
 
 /**
  * Park booking / Walker’s Pass API host (`…/parkapiv2/api`).
- * Dev: `/park-api` → Vite proxy → VITE_PARK_API_BASE_URL (CORS).
  */
-const parkApiDirectBaseUrl = envUrl(import.meta.env.VITE_PARK_API_BASE_URL)
-export const parkApiBaseUrl =
-  import.meta.env.DEV && parkApiDirectBaseUrl ? '/park-api' : parkApiDirectBaseUrl
+export const parkApiBaseUrl = envUrl(import.meta.env.VITE_PARK_API_BASE_URL)
 /** Default park for `/walker-pass` when `?parkId=` is omitted. */
 export const walkerPassDefaultParkId = String(
   import.meta.env.VITE_WALKER_PASS_PARK_ID || '8299dd9c-69a9-4aec-9b53-9df297e375c6',
@@ -186,12 +183,24 @@ export const urls = {
   walkerPassOrderStatus: parkApiBaseUrl
     ? `${parkApiBaseUrl}/v3/PaymentTransaction/OrderStatusCall`
     : '',
+  /** Web checkout: initiate Paytm order for a walker pass. */
+  walkerPassWebTransaction: parkApiBaseUrl
+    ? `${parkApiBaseUrl}/BotanicalWalkersPassWeb/Transaction`
+    : '',
+  /** POST …/OrderStatusCall/{orderId} — verify payment + pass details. */
+  walkerPassWebOrderStatus: parkApiBaseUrl
+    ? `${parkApiBaseUrl}/BotanicalWalkersPassWeb/OrderStatusCall`
+    : '',
   walkerPassView: parkApiBaseUrl ? `${parkApiBaseUrl}/WalkersPass/ViewPass` : '',
   walkerPassHistory: parkApiBaseUrl
     ? `${parkApiBaseUrl}/WalkersPass/GetParkPassesHistory`
     : '',
   /** Exhibition entry tickets — same host as journey orders (`VITE_ORDERS_BASE_URL`). */
   exhibitionOrders: ordersBaseUrl ? `${ordersBaseUrl}/api/exhibition/orders` : '',
+  /** Guest OTP: POST /otp/send, POST /otp/verify; GET /guest/bookings with guest token. */
+  exhibitionOtpSend: ordersBaseUrl ? `${ordersBaseUrl}/api/exhibition/otp/send` : '',
+  exhibitionOtpVerify: ordersBaseUrl ? `${ordersBaseUrl}/api/exhibition/otp/verify` : '',
+  exhibitionGuestBookings: ordersBaseUrl ? `${ordersBaseUrl}/api/exhibition/guest/bookings` : '',
   /** GET /api/exhibition/users/{userId}/bookings */
   exhibitionUserBookings: ordersBaseUrl ? `${ordersBaseUrl}/api/exhibition/users` : '',
 }

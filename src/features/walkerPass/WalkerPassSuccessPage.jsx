@@ -3,6 +3,7 @@ import QRCode from 'react-qr-code'
 import { useSearchParams } from 'react-router-dom'
 import meeticketLogo from '../../assets/brands/meeticket.png'
 import {
+  fetchWalkerPassOrderStatus,
   getWalkerPassBearerToken,
   loadWalkerPassDetails,
   readSelectedWalkerPass,
@@ -213,6 +214,9 @@ export function WalkerPassSuccessPage() {
   const applyResult = useMemo(() => readWalkerApplyResult(), [])
   const [catalogPass, setCatalogPass] = useState(() => readSelectedWalkerPass(typeId))
   const [viewed, setViewed] = useState(null)
+  const [orderStatus, setOrderStatus] = useState(null)
+  const [verifyState, setVerifyState] = useState(orderIdFromUrl ? 'verifying' : 'skipped')
+  const [verifyError, setVerifyError] = useState('')
   const [now, setNow] = useState(() => new Date())
 
   useEffect(() => {
@@ -221,7 +225,7 @@ export function WalkerPassSuccessPage() {
   }, [])
 
   useEffect(() => {
-    if (!typeId || !mbt) return undefined
+    if (!typeId) return undefined
     const controller = new AbortController()
     loadWalkerPassDetails(typeId, parkId, { signal: controller.signal })
       .then(setCatalogPass)
@@ -229,23 +233,52 @@ export function WalkerPassSuccessPage() {
         if (isAbortError(err)) return
       })
     return () => controller.abort()
-  }, [typeId, parkId, mbt])
+  }, [typeId, parkId])
 
   useEffect(() => {
-    const passUserDetailsId = passUserIdParam || applyResult?.passUserId
+    if (!orderIdFromUrl || !mbt) return undefined
+    const controller = new AbortController()
+    setVerifyState('verifying')
+    fetchWalkerPassOrderStatus(orderIdFromUrl, { signal: controller.signal })
+      .then((status) => {
+        setOrderStatus(status)
+        if (status.pass) setViewed((prev) => prev || status.pass)
+        setVerifyState(status.isSuccess ? 'verified' : status.isPending ? 'pending' : 'failed')
+        setVerifyError(status.resultMsg || '')
+      })
+      .catch((err) => {
+        if (isAbortError(err)) return
+        setVerifyState('error')
+        setVerifyError(err?.message || 'Could not verify payment')
+      })
+    return () => controller.abort()
+  }, [orderIdFromUrl, mbt])
+
+  const statusPassUserId = orderStatus?.passUserDetailsId || ''
+  useEffect(() => {
+    const passUserDetailsId = statusPassUserId || passUserIdParam || applyResult?.passUserId
     if (!passUserDetailsId || !mbt) return undefined
+    if (verifyState === 'failed' || verifyState === 'pending') return undefined
     const controller = new AbortController()
     viewWalkerPass(passUserDetailsId, { signal: controller.signal })
-      .then(setViewed)
+      .then((pass) => {
+        if (pass) setViewed(pass)
+      })
       .catch((err) => {
         if (isAbortError(err)) return
       })
     return () => controller.abort()
-  }, [passUserIdParam, applyResult?.passUserId, mbt])
+  }, [statusPassUserId, passUserIdParam, applyResult?.passUserId, mbt, verifyState])
+
+  const paymentBlocked = verifyState === 'failed' || verifyState === 'pending'
 
   // --- Field mapping matches native ViewPass screen ---
   const passUserDetailsId = String(
-    viewed?.passUserDetailsId || applyResult?.passUserId || passUserIdParam || '',
+    viewed?.passUserDetailsId ||
+      statusPassUserId ||
+      applyResult?.passUserId ||
+      passUserIdParam ||
+      '',
   ).trim()
 
   const orderId = String(viewed?.orderId || orderIdFromUrl || applyResult?.orderId || '').trim()
@@ -324,6 +357,24 @@ export function WalkerPassSuccessPage() {
       </header>
 
       <div className="wp-success__body">
+        {verifyState === 'verifying' ? (
+          <p className="wp-success__notice" role="status">
+            Verifying payment…
+          </p>
+        ) : null}
+        {paymentBlocked || verifyState === 'error' ? (
+          <div className="wp-success__notice is-error" role="alert">
+            <p>
+              {verifyState === 'pending'
+                ? 'Payment is still pending. Your pass will appear once it is confirmed.'
+                : verifyError || 'Payment could not be verified.'}
+            </p>
+            {orderIdFromUrl ? <p className="wp-success__notice-order">Order: {orderIdFromUrl}</p> : null}
+          </div>
+        ) : null}
+
+        {paymentBlocked || verifyState === 'verifying' ? null : (
+        <>
         <section className="wp-success__scan" aria-label="Scan QR">
           <div className="wp-success__scan-top">
             <span className="wp-success__ready">
@@ -407,6 +458,8 @@ export function WalkerPassSuccessPage() {
             </span>
           </div>
         </section>
+        </>
+        )}
 
         <section className="wp-success__rules" aria-label="Emergency and rules">
           <div className="wp-success__emergency">
