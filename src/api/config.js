@@ -12,6 +12,11 @@ const ordersDirectBaseUrl = envUrl(import.meta.env.VITE_ORDERS_BASE_URL)
 export const ordersBaseUrl = ordersDirectBaseUrl
 export const ordersApiKey = import.meta.env.VITE_ORDERS_API_KEY || ''
 
+/** When `false` / `0`, guest exhibition booking accepts any valid Indian mobile without OTP. */
+export const exhibitionRequireOtp = !/^(false|0|no|off)$/i.test(
+  String(import.meta.env.VITE_EXHIBITION_REQUIRE_OTP ?? 'true').trim(),
+)
+
 /**
  * Ola Ride Availability / Estimate API.
  * Auth: Authorization Bearer = journey query token in jotai.

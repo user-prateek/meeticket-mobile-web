@@ -155,6 +155,11 @@ const ExhibitionSuccessPage = lazy(() =>
     default: m.ExhibitionSuccessPage,
   })),
 )
+const ExhibitionTicketsPage = lazy(() =>
+  import('./features/exhibition/ExhibitionTicketsPage').then((m) => ({
+    default: m.ExhibitionTicketsPage,
+  })),
+)
 
 function RouteFallback() {
   const path = useLocation().pathname
@@ -394,6 +399,7 @@ export default function App() {
                     <Route path="/walker-pass/payment" element={<WalkerPassPaymentPage />} />
                     <Route path="/walker-pass/success" element={<WalkerPassSuccessPage />} />
                     <Route path="/exhibition" element={<ExhibitionPage />} />
+                    <Route path="/exhibition/tickets" element={<ExhibitionTicketsPage />} />
                     <Route path="/exhibition/payment" element={<PaymentPage />} />
                     <Route path="/exhibition/payment/failed" element={<PaymentFailedPage />} />
                     <Route path="/exhibition/success" element={<ExhibitionSuccessPage />} />

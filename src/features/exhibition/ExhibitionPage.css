@@ -36,10 +36,10 @@
 .ex__header {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-shrink: 0;
-  height: 56px;
-  padding: 0 16px 4px 8px;
+  height: 82px;
+  padding: 0 14px;
   background: var(--ex-navy);
   color: #fff;
 }
@@ -998,6 +998,318 @@
   padding: 48px 24px;
   text-align: center;
   color: var(--ex-hint);
+}
+
+/* Guest header: circular MeeTicket logo + View/Book ticket pill */
+.ex__brand {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 64px;
+  height: 64px;
+  border-radius: 999px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.ex__brand-logo {
+  width: 62px;
+  height: 62px;
+  object-fit: cover;
+  display: block;
+}
+
+.ex__tickets-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ex__tickets-btn:active {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+/* Exhibition Tickets list page (/exhibition/tickets) */
+.ex-list {
+  --ex-navy: #060496;
+  --ex-lav: #f3f2fe;
+  --ex-text: #141752;
+  --ex-sub: #5f6573;
+
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: #f8f9fb;
+  color: var(--ex-text);
+  font-family: 'Inter', var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.ex-list h1,
+.ex-list h2,
+.ex-list p,
+.ex-list ul {
+  margin: 0;
+}
+
+.ex-list__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  height: 56px;
+  padding: 0 12px;
+  background: #fff;
+  border-bottom: 1px solid #eef0f4;
+}
+
+.ex-list__icon-btn {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ex-text);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.ex-list__title {
+  flex: 1;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 700;
+  color: #111;
+}
+
+.ex-list__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+}
+
+.ex-list__cards {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.ex-list__card {
+  padding: 16px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid #eceef2;
+  box-shadow: 0 4px 14px rgba(17, 24, 39, 0.05);
+}
+
+.ex-list__card-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ex-list__avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  background: var(--ex-lav);
+  border: 1px solid #e3e2f8;
+}
+
+.ex-list__meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.ex-list__card-title {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 22px;
+  color: #111;
+}
+
+.ex-list__booking-id {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--ex-sub);
+  word-break: break-all;
+}
+
+.ex-list__badge {
+  flex-shrink: 0;
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.ex-list__badge--expired {
+  background: #fdeaea;
+  color: #c93b3b;
+}
+
+.ex-list__badge--active {
+  background: #e8f7ee;
+  color: #16794c;
+}
+
+.ex-list__badge--pending {
+  background: #fff4e5;
+  color: #9a5b13;
+}
+
+.ex-list__rule {
+  margin: 14px 0;
+  border: 0;
+  border-top: 1px solid #eef0f4;
+}
+
+.ex-list__card-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ex-list__summary {
+  min-width: 0;
+}
+
+.ex-list__booked-at {
+  font-size: 13px;
+  color: var(--ex-sub);
+}
+
+.ex-list__fare {
+  margin-top: 4px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #141752;
+}
+
+.ex-list__view-btn {
+  flex-shrink: 0;
+  height: 38px;
+  padding: 0 16px;
+  border: 1.5px solid #141752;
+  border-radius: 10px;
+  background: #fff;
+  color: #141752;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ex-list__view-btn:active {
+  background: var(--ex-lav);
+}
+
+.ex-list__state {
+  padding: 48px 16px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--ex-sub);
+}
+
+.ex-list__state--error {
+  color: #c93b3b;
+}
+
+.ex-list__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 56px 24px;
+  text-align: center;
+}
+
+.ex-list__empty-title {
+  margin-top: 4px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #111;
+}
+
+.ex-list__empty-sub {
+  font-size: 13px;
+  color: var(--ex-sub);
+}
+
+.ex-list__book-btn {
+  margin-top: 12px;
+  height: 42px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ex-navy);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* View-ticket mobile prompt suggestion chips */
+.ex-vt__suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.ex-vt__suggestions-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ex-hint);
+}
+
+.ex-vt__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ex-vt__chip {
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid #c9c7f5;
+  border-radius: 999px;
+  background: var(--ex-lav);
+  color: var(--ex-navy);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ex-vt__chip:active {
+  background: #e4e2fc;
 }
 
 @media print {

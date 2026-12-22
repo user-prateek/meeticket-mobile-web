@@ -16,12 +16,12 @@ function Svg({ size = 16, children, ...rest }) {
   )
 }
 
-export function ArrowBackIcon({ size = 24 }) {
+export function ArrowBackIcon({ size = 24, color = '#fff' }) {
   return (
     <Svg size={size}>
       <path
         d="M20 12H5m6-7-7 7 7 7"
-        stroke="#fff"
+        stroke={color}
         strokeWidth="2.2"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -50,17 +50,42 @@ export function ClockIcon({ size = 16 }) {
   )
 }
 
-export function TicketIcon({ size = 16 }) {
+export function TicketIcon({ size = 16, color = NAVY }) {
   return (
     <Svg size={size}>
       <path
         d="M3 8.2V6.5A1.5 1.5 0 0 1 4.5 5h15A1.5 1.5 0 0 1 21 6.5v1.7a2.3 2.3 0 0 0 0 4.6v1.7a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 16.5v-1.7a2.3 2.3 0 0 0 0-4.6Z"
         transform="translate(0 1.2)"
-        stroke={NAVY}
+        stroke={color}
         strokeWidth="2"
         strokeLinejoin="round"
       />
-      <path d="M10 9.5v1.4m0 2.2v1.4m0 0" stroke={NAVY} strokeWidth="2" strokeLinecap="round" />
+      <path d="M10 9.5v1.4m0 2.2v1.4m0 0" stroke={color} strokeWidth="2" strokeLinecap="round" />
+    </Svg>
+  )
+}
+
+export function ExhibitionTentIcon({ size = 24, color = NAVY }) {
+  return (
+    <Svg size={size}>
+      <path
+        d="M3 10.5 12 4l9 6.5M5 10.5V19h14v-8.5M3 19h18M9 19v-5.5a3 3 0 0 1 6 0V19M9 10.5V19M15 10.5V19"
+        stroke={color}
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  )
+}
+
+export function CallIcon({ size = 22, color = '#141752' }) {
+  return (
+    <Svg size={size}>
+      <path
+        fill={color}
+        d="M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.01-.24c1.12.37 2.33.57 3.58.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.61 21 3 13.39 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.58a1 1 0 0 1-.25 1.01l-2.2 2.2Z"
+      />
     </Svg>
   )
 }

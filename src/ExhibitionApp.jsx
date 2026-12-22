@@ -11,6 +11,7 @@ import {
   EXHIBITION_PAYMENT_FAILED,
   EXHIBITION_ROOT,
   EXHIBITION_SUCCESS,
+  EXHIBITION_TICKETS,
 } from './lib/exhibitionPaths'
 import { captureUserFromSearch } from './lib/userContext'
 import { appContextAtom, userAtom } from './store/journey'
@@ -22,6 +23,11 @@ const ExhibitionPage = lazy(() =>
 const ExhibitionSuccessPage = lazy(() =>
   import('./features/exhibition/ExhibitionSuccessPage').then((m) => ({
     default: m.ExhibitionSuccessPage,
+  })),
+)
+const ExhibitionTicketsPage = lazy(() =>
+  import('./features/exhibition/ExhibitionTicketsPage').then((m) => ({
+    default: m.ExhibitionTicketsPage,
   })),
 )
 const PaymentPage = lazy(() =>
@@ -88,6 +94,7 @@ export default function ExhibitionApp() {
                 <Suspense fallback={<Fallback />}>
                   <Routes>
                     <Route path={EXHIBITION_ROOT} element={<ExhibitionPage />} />
+                    <Route path={EXHIBITION_TICKETS} element={<ExhibitionTicketsPage />} />
                     <Route path={EXHIBITION_PAYMENT} element={<PaymentPage />} />
                     <Route path={EXHIBITION_PAYMENT_FAILED} element={<PaymentFailedPage />} />
                     <Route path={EXHIBITION_SUCCESS} element={<ExhibitionSuccessPage />} />

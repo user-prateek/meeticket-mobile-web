@@ -6,6 +6,7 @@ export const EXHIBITION_PAYMENT_CHECKOUT = '/exhibition/payment/checkout'
 export const EXHIBITION_PAYMENT_CALLBACK = '/exhibition/payment/callback'
 export const EXHIBITION_PAYMENT_FAILED = '/exhibition/payment/failed'
 export const EXHIBITION_SUCCESS = '/exhibition/success'
+export const EXHIBITION_TICKETS = '/exhibition/tickets'
 
 export function isExhibitionPath(pathname = '') {
   const path = String(pathname || '')

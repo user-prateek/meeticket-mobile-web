@@ -115,11 +115,71 @@ function paiseToInr(paise) {
   return n / 100
 }
 
+function todayDateKey(date = new Date()) {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+function bookingDateKey(booking) {
+  if (typeof booking?.bookingDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(booking.bookingDate)) {
+    return booking.bookingDate
+  }
+  const ms = parseExhibitionDateMs(booking?.booked_at || booking?.created_at || booking?.createdAt)
+  return ms ? todayDateKey(new Date(ms)) : ''
+}
+
+const RECENT_MOBILES_KEY = 'meeticket_exhibition_recent_mobiles_v1'
+
+export function rememberExhibitionMobile(mobile) {
+  const clean = String(mobile || '').replace(/\D/g, '')
+  if (!/^[6-9]\d{9}$/.test(clean) || typeof localStorage === 'undefined') return
+  try {
+    const prev = JSON.parse(localStorage.getItem(RECENT_MOBILES_KEY) || '[]')
+    const next = [clean, ...(Array.isArray(prev) ? prev.filter((m) => m !== clean) : [])].slice(0, 5)
+    localStorage.setItem(RECENT_MOBILES_KEY, JSON.stringify(next))
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Up to `limit` (default 2) previously used valid 10-digit mobile numbers from localStorage. */
+export function getRecentExhibitionMobiles(limit = 2) {
+  const out = []
+  const push = (m) => {
+    const clean = String(m || '').replace(/\D/g, '')
+    if (/^[6-9]\d{9}$/.test(clean) && !out.includes(clean)) out.push(clean)
+  }
+  if (typeof localStorage !== 'undefined') {
+    try {
+      const saved = JSON.parse(localStorage.getItem(RECENT_MOBILES_KEY) || '[]')
+      if (Array.isArray(saved)) saved.forEach(push)
+    } catch {
+      /* ignore */
+    }
+  }
+  for (const b of Object.values(readStore())) push(b?.mobile)
+  return out.slice(0, limit)
+}
+
 function readStore() {
   if (typeof localStorage === 'undefined') return {}
   try {
     const parsed = JSON.parse(localStorage.getItem(STORE_KEY) || '{}')
-    return parsed && typeof parsed === 'object' ? parsed : {}
+    if (!parsed || typeof parsed !== 'object') return {}
+    const today = todayDateKey()
+    let pruned = false
+    const kept = {}
+    for (const [k, v] of Object.entries(parsed)) {
+      if (v && typeof v === 'object' && bookingDateKey(v) === today) {
+        kept[k] = v
+      } else {
+        pruned = true
+      }
+    }
+    if (pruned) writeStore(kept)
+    return kept
   } catch {
     return {}
   }
@@ -136,9 +196,14 @@ function writeStore(store) {
 
 function saveBooking(booking) {
   const store = readStore()
-  store[booking.bookingId] = booking
-  writeStore(store)
-  return booking
+  const bookingDate = bookingDateKey(booking) || todayDateKey()
+  const enriched = { ...booking, bookingDate }
+  if (bookingDate === todayDateKey()) {
+    store[enriched.bookingId] = enriched
+    writeStore(store)
+  }
+  if (enriched.mobile) rememberExhibitionMobile(enriched.mobile)
+  return enriched
 }
 
 /**
@@ -482,4 +547,121 @@ export async function fetchExhibitionOrder(orderId, { signal } = {}) {
 /** @deprecated Prefer fetchExhibitionOrder — alias for success page. */
 export async function fetchExhibitionBooking(orderId, options) {
   return fetchExhibitionOrder(orderId, options)
+}
+
+/** Parse ISO or `YYYY-MM-DD HH:mm:ss` into ms timestamp (Safari-safe). */
+function parseExhibitionDateMs(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  const str = String(value || '').trim()
+  if (!str) return 0
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(str) ? str.replace(' ', 'T') : str
+  const ms = Date.parse(normalized)
+  return Number.isFinite(ms) ? ms : 0
+}
+
+/** Format booking timestamp as `10 Dec 2026, 05:32 PM`. */
+export function formatExhibitionBookedAt(ts) {
+  const ms = parseExhibitionDateMs(ts)
+  if (!ms) return ''
+  const date = new Date(ms)
+  const day = String(date.getDate()).padStart(2, '0')
+  const month = date.toLocaleString('en-IN', { month: 'short' })
+  const year = date.getFullYear()
+  const time = date
+    .toLocaleString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })
+    .toUpperCase()
+  return `${day} ${month} ${year}, ${time}`
+}
+
+/** Exhibition entry pass is valid for current-day entry only. */
+export function isExhibitionTicketExpired(booking) {
+  const status = String(booking?.status || '').toUpperCase()
+  if (status === 'EXPIRED') return true
+  const expiresMs = parseExhibitionDateMs(booking?.expiresAt || booking?.expires_at)
+  if (expiresMs) return Date.now() > expiresMs
+  const createdMs = parseExhibitionDateMs(booking?.createdAt || booking?.booked_at)
+  if (!createdMs) return false
+  const date = new Date(createdMs)
+  const endOfDay = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 23, 59, 59, 999)
+  return Date.now() > endOfDay.getTime()
+}
+
+function normalizeTicketListItem(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const orderId = String(raw.order_id || raw.orderId || raw.booking_id || raw.bookingId || '').trim()
+  const bookingId = String(raw.booking_id || raw.bookingId || orderId).trim()
+  if (!orderId && !bookingId) return null
+  const tickets = bookingTicketCount(raw)
+  const amountFromPaise = paiseToInr(raw.amount_paise ?? raw.amountPaise)
+  const amount =
+    amountFromPaise != null
+      ? amountFromPaise
+      : Number(raw.amount) || exhibitionTotals({ tickets }).amount
+  const createdAt = parseExhibitionDateMs(raw.booked_at || raw.created_at || raw.createdAt)
+  const expiresAt = parseExhibitionDateMs(raw.expires_at || raw.expiresAt)
+  return {
+    ...raw,
+    orderId: orderId || bookingId,
+    bookingId: bookingId || orderId,
+    tickets,
+    amount,
+    createdAt,
+    expiresAt,
+    status: String(raw.status || 'PENDING').toUpperCase(),
+  }
+}
+
+/** Locally saved exhibition bookings for today on this device, newest first. */
+export function listLocalExhibitionBookings({ mobile } = {}) {
+  const filterMobile = String(mobile || '').replace(/\D/g, '')
+  const store = readStore()
+  const seen = new Set()
+  const items = []
+  for (const raw of Object.values(store)) {
+    const item = normalizeTicketListItem(raw)
+    if (!item) continue
+    if (filterMobile && String(item.mobile || '').replace(/\D/g, '') !== filterMobile) continue
+    const key = item.orderId || item.bookingId
+    if (seen.has(key)) continue
+    seen.add(key)
+    items.push(item)
+  }
+  return items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+}
+
+/**
+ * Fetch exhibition tickets for the list screen:
+ * - Guest with `guestToken`: GET /api/exhibition/guest/bookings
+ * - User with `userId`:      GET /api/exhibition/users/{userId}/bookings
+ * Merges with today's local bookings (filtered by `mobile` when provided).
+ */
+export async function fetchExhibitionTickets({ userId, guestToken, mobile, signal } = {}) {
+  const local = listLocalExhibitionBookings({ mobile })
+  const filterMobile = String(mobile || '').replace(/\D/g, '')
+  const resolvedUserId = guestToken ? '' : resolveEntryUserId(userId)
+  const url = guestToken
+    ? urls.exhibitionGuestBookings
+    : resolvedUserId && urls.exhibitionUserBookings
+      ? `${urls.exhibitionUserBookings}/${encodeURIComponent(resolvedUserId)}/bookings`
+      : ''
+
+  if (!url) return local
+
+  try {
+    const data = await GetRequest(url, {}, { signal, headers: exhibitionAuthHeaders(guestToken) })
+    const rows = Array.isArray(data?.bookings) ? data.bookings : Array.isArray(data) ? data : []
+    const remote = rows
+      .map(normalizeTicketListItem)
+      .filter(Boolean)
+      .filter((item) => !filterMobile || String(item.mobile || '').replace(/\D/g, '') === filterMobile)
+
+    const byId = new Map()
+    for (const item of local) byId.set(item.orderId || item.bookingId, item)
+    for (const item of remote) byId.set(item.orderId || item.bookingId, item)
+    return [...byId.values()].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+  } catch (err) {
+    if (err?.name === 'AbortError') throw err
+    if (local.length > 0) return local
+    throw err
+  }
 }
