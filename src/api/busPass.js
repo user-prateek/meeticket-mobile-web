@@ -6,6 +6,7 @@ const SELECTED_PASS_KEY = 'mt:bus-pass:selected'
 const OWNED_PASS_KEY = 'mt:bus-pass:owned'
 const PENDING_PAYMENT_KEY = 'mt:bus-pass:pending-payment'
 const LAST_ISSUED_KEY = 'mt:bus-pass:last-issued'
+const APPLICATION_DRAFT_KEY = 'mt:bus-pass:application-draft'
 const ORDER_STATUS_POLL_MS = 5000
 const ORDER_STATUS_MAX_ATTEMPTS = 60
 
@@ -318,6 +319,42 @@ export function fileToDataUrl(file) {
     reader.onerror = () => reject(new Error('Could not read photo'))
     reader.readAsDataURL(file)
   })
+}
+
+export function rememberBusPassApplicationDraft(payload) {
+  if (typeof sessionStorage === 'undefined' || !payload) return
+  sessionStorage.setItem(APPLICATION_DRAFT_KEY, JSON.stringify({ ...payload, at: Date.now() }))
+}
+
+export function readBusPassApplicationDraft(passTypeId) {
+  if (typeof sessionStorage === 'undefined') return null
+  try {
+    const raw = sessionStorage.getItem(APPLICATION_DRAFT_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (passTypeId && String(parsed?.passTypeId) !== String(passTypeId)) return null
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+export function clearBusPassApplicationDraft() {
+  if (typeof sessionStorage === 'undefined') return
+  sessionStorage.removeItem(APPLICATION_DRAFT_KEY)
+}
+
+export function dataUrlToFile(dataUrl, filename = 'photo.jpg') {
+  const raw = String(dataUrl || '')
+  const comma = raw.indexOf(',')
+  if (comma < 0) throw new Error('Photo data is missing')
+  const meta = raw.slice(0, comma)
+  const data = raw.slice(comma + 1)
+  const mime = /data:(.*?);/.exec(meta)?.[1] || 'image/jpeg'
+  const binary = atob(data)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i)
+  return new File([bytes], filename, { type: mime })
 }
 
 export function rememberPendingBusPassPayment(payload) {

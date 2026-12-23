@@ -107,6 +107,9 @@ const BusPassTypesPage = lazy(() =>
 const BusPassApplyPage = lazy(() =>
   import('./features/busPass/PassApplyPage').then((m) => ({ default: m.PassApplyPage })),
 )
+const BusPassSummaryPage = lazy(() =>
+  import('./features/busPass/PassSummaryPage').then((m) => ({ default: m.PassSummaryPage })),
+)
 const BusPassPaymentPage = lazy(() =>
   import('./features/busPass/PassPaymentPage').then((m) => ({ default: m.PassPaymentPage })),
 )
@@ -388,6 +391,7 @@ export default function App() {
                     <Route path="/bus-pass" element={<BusPassTypesPage />} />
                     <Route path="/bus-pass/details" element={<BusPassDetailsPage />} />
                     <Route path="/bus-pass/apply" element={<BusPassApplyPage />} />
+                    <Route path="/bus-pass/summary" element={<BusPassSummaryPage />} />
                     <Route path="/bus-pass/payment" element={<BusPassPaymentPage />} />
                     <Route path="/bus-pass/success" element={<BusPassSuccessPage />} />
                     <Route path="/bus-pass/my-passes" element={<BusPassMyPassesPage />} />
