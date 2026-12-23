@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useSetAtom } from 'jotai'
 import meeticketLogo from '../../assets/brands/meeticket.png'
@@ -9,6 +9,7 @@ import {
   readSelectedPass,
   rememberPendingBusPassPayment,
 } from '../../api/busPass'
+import { isJpegOrPngDataUrl } from '../../lib/compressImage'
 import { resolveEntryUserId } from '../../lib/userContext'
 import { showAlertAtom } from '../../store/alert'
 import { BackIcon } from '../../components/icons'
@@ -47,18 +48,25 @@ export function PassSummaryPage() {
 
   const form = draft?.form || {}
   const photoUrl = String(draft?.photoDataUrl || '').trim()
-  const photoIsImage = photoUrl.startsWith('data:image/')
+  const photoIsImage = isJpegOrPngDataUrl(photoUrl)
   const passName = String(draft?.passTypeName || selected?.name || 'Bus Pass').trim()
   const totalLabel = String(draft?.totalLabel || '').trim() || '—'
+  const draftReady = Boolean(draft?.form && photoIsImage)
 
   function goBack() {
     navigate(`/bus-pass/apply?type=${encodeURIComponent(passTypeId)}`)
   }
 
+  useEffect(() => {
+    if (!draftReady) goBack()
+    // Redirect incomplete drafts back to the form; validation lives there.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftReady, passTypeId])
+
   async function onProceedToPay() {
     if (paying) return
-    if (!draft?.form || !draft?.photoDataUrl) {
-      showAlert({ msg: 'Application details are missing. Go back and fill the form again.', error: true })
+    if (!draftReady) {
+      goBack()
       return
     }
     if (!(Number(draft.amount) > 0)) {
@@ -102,22 +110,7 @@ export function PassSummaryPage() {
     }
   }
 
-  if (!draft?.form) {
-    return (
-      <div className="bp-review">
-        <header className="bp-review__header">
-          <button type="button" className="bp-review__back" onClick={goBack} aria-label="Go back">
-            <BackIcon size={22} />
-          </button>
-          <h1 className="bp-review__title">View Details</h1>
-          <img className="bp-review__logo" src={meeticketLogo} alt="MeeTicket" />
-        </header>
-        <div className="bp-review__body">
-          <p className="bp-review__empty">Application details are missing. Go back and fill the form again.</p>
-        </div>
-      </div>
-    )
-  }
+  if (!draftReady) return null
 
   return (
     <div className="bp-review">
@@ -147,11 +140,7 @@ export function PassSummaryPage() {
             </div>
             <div className="bp-review__photo-wrap">
               <p className="bp-review__photo-label">Selfie Photo</p>
-              {photoIsImage ? (
-                <img className="bp-review__photo" src={photoUrl} alt="Applicant selfie" />
-              ) : (
-                <p className="bp-review__photo-file">{draft.photoName || 'Uploaded file'}</p>
-              )}
+              <img className="bp-review__photo" src={photoUrl} alt="Applicant selfie" />
             </div>
           </div>
         </section>

@@ -1,22 +1,15 @@
 const DEFAULT_MAX_BYTES = 2 * 1024 * 1024
 const MAX_EDGE = 1600
 
-function isPdfFile(file) {
+export function isJpegOrPngFile(file) {
   const type = String(file?.type || '').toLowerCase()
   const name = String(file?.name || '')
-  return type === 'application/pdf' || /\.pdf$/i.test(name)
+  if (type === 'image/jpeg' || type === 'image/jpg' || type === 'image/png') return true
+  return /\.(jpe?g|png)$/i.test(name) && (!type || type === 'application/octet-stream')
 }
 
-function isImageFile(file) {
-  const type = String(file?.type || '').toLowerCase()
-  const name = String(file?.name || '')
-  return type.startsWith('image/') || /\.(jpe?g|png|webp|gif|heic|heif|bmp)$/i.test(name)
-}
-
-function isHeicFile(file) {
-  const type = String(file?.type || '').toLowerCase()
-  const name = String(file?.name || '')
-  return /heic|heif/.test(type) || /\.(heic|heif)$/i.test(name)
+export function isJpegOrPngDataUrl(dataUrl) {
+  return /^data:image\/(jpeg|jpg|png);/i.test(String(dataUrl || '').trim())
 }
 
 function loadImageFromFile(file) {
@@ -50,24 +43,17 @@ function jpegFileFromBlob(blob, originalName) {
 }
 
 /**
- * Keep PDFs as-is when under the limit. Compress photos over `maxBytes`
- * (and HEIC/HEIF) to JPEG. Throws if the file cannot be brought under the limit.
+ * Accept JPG/PNG at or under `maxBytes`. Larger JPG/PNG files are compressed
+ * to JPEG. Throws if the file is the wrong type or still over the limit.
  */
 export async function preparePassPhoto(file, maxBytes = DEFAULT_MAX_BYTES) {
   if (!file) throw new Error('No photo selected')
 
-  if (isPdfFile(file)) {
-    if (file.size > maxBytes) {
-      throw new Error('PDF must be 2 MB or smaller. Please choose a smaller file.')
-    }
-    return file
+  if (!isJpegOrPngFile(file)) {
+    throw new Error('Please upload a JPG or PNG photo.')
   }
 
-  if (!isImageFile(file)) {
-    throw new Error('Please upload a JPG, PNG, or PDF photo.')
-  }
-
-  if (file.size <= maxBytes && !isHeicFile(file)) {
+  if (file.size <= maxBytes) {
     return file
   }
 

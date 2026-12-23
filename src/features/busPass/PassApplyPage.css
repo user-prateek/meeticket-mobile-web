@@ -278,6 +278,16 @@
   color: var(--bp-muted);
 }
 
+.bp-apply__photo-preview {
+  display: block;
+  width: 72px;
+  height: 88px;
+  margin-top: 8px;
+  object-fit: cover;
+  border-radius: 8px;
+  background: #eee;
+}
+
 .bp-apply__photo-actions {
   display: flex;
   gap: 8px;

@@ -130,19 +130,6 @@
   background: #eee;
 }
 
-.bp-review__photo-file {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 600;
-  word-break: break-word;
-}
-
-.bp-review__empty {
-  margin: 24px 0 0;
-  font-size: 14px;
-  color: #555;
-}
-
 .bp-review__footer {
   flex-shrink: 0;
   padding: 10px 16px calc(12px + env(safe-area-inset-bottom));

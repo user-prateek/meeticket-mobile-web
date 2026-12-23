@@ -14,7 +14,7 @@ import {
   readSelectedPass,
   rememberBusPassApplicationDraft,
 } from '../../api/busPass'
-import { preparePassPhoto } from '../../lib/compressImage'
+import { isJpegOrPngDataUrl, isJpegOrPngFile, preparePassPhoto } from '../../lib/compressImage'
 import { showAlertAtom } from '../../store/alert'
 import { BackIcon } from '../../components/icons'
 import { useAppNavigate } from '../../hooks/useAppNavigate'
@@ -148,13 +148,15 @@ export function PassApplyPage() {
     mobile: String(draft?.form?.mobile || user?.mobile || '').trim(),
   }))
   const [photoFile, setPhotoFile] = useState(() => {
-    if (!draft?.photoDataUrl) return null
+    if (!isJpegOrPngDataUrl(draft?.photoDataUrl)) return null
     try {
-      return dataUrlToFile(draft.photoDataUrl, draft.photoName || 'photo.jpg')
+      const restored = dataUrlToFile(draft.photoDataUrl, draft.photoName || 'photo.jpg')
+      return isJpegOrPngFile(restored) ? restored : null
     } catch {
       return null
     }
   })
+  const [photoPreview, setPhotoPreview] = useState('')
   const [photoBusy, setPhotoBusy] = useState(false)
   const [accepted, setAccepted] = useState(Boolean(draft?.accepted))
   const [subTypes, setSubTypes] = useState([])
@@ -181,6 +183,16 @@ export function PassApplyPage() {
       ? selectedQuota.priceLabel || `₹${selectedQuota.price.toLocaleString('en-IN')}`
       : '—'
     : flatTotalLabel
+
+  useEffect(() => {
+    if (!photoFile) {
+      setPhotoPreview('')
+      return undefined
+    }
+    const url = URL.createObjectURL(photoFile)
+    setPhotoPreview(url)
+    return () => URL.revokeObjectURL(url)
+  }, [photoFile])
 
   useEffect(() => {
     if (!passTypeId || !getBusPassBearerToken()) return undefined
@@ -245,8 +257,12 @@ export function PassApplyPage() {
         return
       }
     }
-    if (!photoFile) {
+    if (!photoFile || !isJpegOrPngFile(photoFile)) {
       showError('Capture selfie / upload photo is required')
+      return
+    }
+    if (photoFile.size > MAX_PHOTO_BYTES) {
+      showError('Photo is still larger than 2 MB after compression. Please choose a smaller photo.')
       return
     }
     const aadhar = String(form.aadhar || '').replace(/\s/g, '')
@@ -265,6 +281,10 @@ export function PassApplyPage() {
 
     try {
       const photoDataUrl = await fileToDataUrl(photoFile)
+      if (!isJpegOrPngDataUrl(photoDataUrl)) {
+        showError('Please upload a JPG or PNG photo.')
+        return
+      }
       rememberBusPassApplicationDraft({
         passTypeId,
         passTypeName: selected?.name || '',
@@ -484,8 +504,11 @@ export function PassApplyPage() {
                 ) : null}
               </span>
               <span className="bp-apply__photo-hint">
-                JPG, PNG, PDF. Photos over 2 MB are compressed automatically.
+                JPG or PNG only. Photos over 2 MB are compressed automatically.
               </span>
+              {photoPreview ? (
+                <img className="bp-apply__photo-preview" src={photoPreview} alt="Selected selfie" />
+              ) : null}
               <span className="bp-apply__photo-actions">
                 <button
                   type="button"
@@ -510,7 +533,7 @@ export function PassApplyPage() {
               ref={cameraInputRef}
               className="bp-apply__photo-input"
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,.jpg,.jpeg,.png"
               capture="user"
               onChange={(e) => onPhotoPick(e.target.files?.[0] || null, e.target)}
             />
@@ -518,7 +541,7 @@ export function PassApplyPage() {
               ref={uploadInputRef}
               className="bp-apply__photo-input"
               type="file"
-              accept="image/*,.pdf"
+              accept="image/jpeg,image/png,.jpg,.jpeg,.png"
               onChange={(e) => onPhotoPick(e.target.files?.[0] || null, e.target)}
             />
           </div>
