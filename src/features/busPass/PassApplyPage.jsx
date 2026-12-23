@@ -1,17 +1,21 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { useSetAtom } from 'jotai'
 import meeticketLogo from '../../assets/brands/meeticket.png'
 import uploadCloudIcon from '../../assets/icons/upload-cloud.png'
 import busArt from '../walkerPass/assets/bus-stop.png'
 import {
+  dataUrlToFile,
   fetchPassAmount,
+  fileToDataUrl,
   getBusPassBearerToken,
-  initiatePassPayment,
   pickPassSubTypeByAgeGender,
+  readBusPassApplicationDraft,
   readSelectedPass,
-  rememberPendingBusPassPayment,
+  rememberBusPassApplicationDraft,
 } from '../../api/busPass'
-import { getUserContext, resolveEntryUserId } from '../../lib/userContext'
+import { isJpegOrPngDataUrl, isJpegOrPngFile, preparePassPhoto } from '../../lib/compressImage'
+import { showAlertAtom } from '../../store/alert'
 import { BackIcon } from '../../components/icons'
 import { useAppNavigate } from '../../hooks/useAppNavigate'
 import { useAppSession } from '../../hooks/useAppSession'
@@ -87,17 +91,26 @@ function Field({
   type = 'text',
   className = '',
   trailing = null,
+  required = false,
   ...inputProps
 }) {
   return (
     <label className={`bp-apply__field ${className}`.trim()} htmlFor={id}>
-      <span className="bp-apply__label">{label}</span>
+      <span className="bp-apply__label">
+        {label}
+        {required ? (
+          <span className="bp-apply__req" aria-hidden="true">
+            *
+          </span>
+        ) : null}
+      </span>
       <span className="bp-apply__control">
         <input
           id={id}
           type={type}
           value={value}
           onChange={(e) => onChange(e.target.value)}
+          required={required}
           {...inputProps}
         />
         {trailing}
@@ -121,23 +134,38 @@ function ageFromDob(dob) {
 export function PassApplyPage() {
   const navigate = useAppNavigate()
   const { user } = useAppSession()
+  const showAlert = useSetAtom(showAlertAtom)
   const [params] = useSearchParams()
   const passTypeId = String(params.get('type') || '').trim()
   const selected = useMemo(() => readSelectedPass(passTypeId), [passTypeId])
+  const cameraInputRef = useRef(null)
+  const uploadInputRef = useRef(null)
 
+  const draft = useMemo(() => readBusPassApplicationDraft(passTypeId), [passTypeId])
   const [form, setForm] = useState(() => ({
     ...EMPTY_FORM,
-    fullName: String(user?.name || '').trim(),
-    mobile: String(user?.mobile || '').trim(),
-    email: String(user?.email || '').trim(),
+    ...(draft?.form || {}),
+    mobile: String(draft?.form?.mobile || user?.mobile || '').trim(),
   }))
-  const [photoFile, setPhotoFile] = useState(null)
-  const [accepted, setAccepted] = useState(false)
+  const [photoFile, setPhotoFile] = useState(() => {
+    if (!isJpegOrPngDataUrl(draft?.photoDataUrl)) return null
+    try {
+      const restored = dataUrlToFile(draft.photoDataUrl, draft.photoName || 'photo.jpg')
+      return isJpegOrPngFile(restored) ? restored : null
+    } catch {
+      return null
+    }
+  })
+  const [photoPreview, setPhotoPreview] = useState('')
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const [accepted, setAccepted] = useState(Boolean(draft?.accepted))
   const [subTypes, setSubTypes] = useState([])
   const [flatTotalLabel, setFlatTotalLabel] = useState('—')
   const [flatPayAmount, setFlatPayAmount] = useState(0)
-  const [paying, setPaying] = useState(false)
-  const [payError, setPayError] = useState('')
+
+  function showError(message) {
+    showAlert({ msg: message, error: true })
+  }
 
   const set = (key) => (value) => setForm((prev) => ({ ...prev, [key]: value }))
 
@@ -157,6 +185,16 @@ export function PassApplyPage() {
     : flatTotalLabel
 
   useEffect(() => {
+    if (!photoFile) {
+      setPhotoPreview('')
+      return undefined
+    }
+    const url = URL.createObjectURL(photoFile)
+    setPhotoPreview(url)
+    return () => URL.revokeObjectURL(url)
+  }, [photoFile])
+
+  useEffect(() => {
     if (!passTypeId || !getBusPassBearerToken()) return undefined
     const controller = new AbortController()
     fetchPassAmount(passTypeId, { signal: controller.signal })
@@ -172,28 +210,36 @@ export function PassApplyPage() {
       })
       .catch((err) => {
         if (err?.name === 'AbortError') return
-        setPayError(err?.message || 'Could not load pass amount')
+        showError(err?.message || 'Could not load pass amount')
       })
     return () => controller.abort()
   }, [passTypeId])
 
-  function onPhotoPick(file) {
-    setPayError('')
+  function showPhotoError(message) {
+    setPhotoFile(null)
+    showError(message)
+  }
+
+  async function onPhotoPick(file, input) {
+    if (input) input.value = ''
     if (!file) {
       setPhotoFile(null)
       return
     }
-    if (file.size > MAX_PHOTO_BYTES) {
-      setPayError('Photo must be 2 MB or smaller')
-      setPhotoFile(null)
-      return
+
+    setPhotoBusy(true)
+    try {
+      const prepared = await preparePassPhoto(file, MAX_PHOTO_BYTES)
+      setPhotoFile(prepared)
+    } catch (err) {
+      showPhotoError(err?.message || 'Could not use this photo. Please try another image.')
+    } finally {
+      setPhotoBusy(false)
     }
-    setPhotoFile(file)
   }
 
-  async function onProceedToPay() {
-    if (!accepted || paying) return
-    setPayError('')
+  async function onContinue() {
+    if (!accepted || photoBusy) return
 
     const required = [
       ['fullName', 'Full name'],
@@ -204,59 +250,56 @@ export function PassApplyPage() {
       ['gender', 'Gender'],
       ['address', 'Address'],
       ['pincode', 'Pin code'],
-      ['aadhar', 'Aadhaar number'],
     ]
     for (const [key, label] of required) {
       if (!String(form[key] || '').trim()) {
-        setPayError(`${label} is required`)
+        showError(`${label} is required`)
         return
       }
     }
-    if (!photoFile) {
-      setPayError('Capture selfie / upload photo is required')
+    if (!photoFile || !isJpegOrPngFile(photoFile)) {
+      showError('Capture selfie / upload photo is required')
+      return
+    }
+    if (photoFile.size > MAX_PHOTO_BYTES) {
+      showError('Photo is still larger than 2 MB after compression. Please choose a smaller photo.')
+      return
+    }
+    const aadhar = String(form.aadhar || '').replace(/\s/g, '')
+    if (aadhar && !/^\d{12}$/.test(aadhar)) {
+      showError('Aadhaar number must be 12 digits')
       return
     }
     if (!passTypeId) {
-      setPayError('Pass type is missing')
+      showError('Pass type is missing')
       return
     }
     if (!(payAmount > 0)) {
-      setPayError('Pass amount is not available yet')
+      showError('Pass amount is not available yet')
       return
     }
 
-    setPaying(true)
     try {
-      const result = await initiatePassPayment({
-        passTypeId,
-        passTypeName: selected?.name || '',
-        amount: payAmount,
-        form,
-        photoFile,
-      })
-      rememberPendingBusPassPayment({
+      const photoDataUrl = await fileToDataUrl(photoFile)
+      if (!isJpegOrPngDataUrl(photoDataUrl)) {
+        showError('Please upload a JPG or PNG photo.')
+        return
+      }
+      rememberBusPassApplicationDraft({
         passTypeId,
         passTypeName: selected?.name || '',
         passSubTypeId: selectedQuota?.id || '',
         passSubTypeName: selectedQuota?.name || '',
-        amount: result.amount || String(payAmount),
-        txnAmount: result.txnAmount || String(payAmount),
-        orderId: result.orderId,
-        mid: result.mid,
-        txnToken: result.txnToken,
-        tokenType: result.tokenType,
-        checkoutJsUrl: result.checkoutJsUrl,
-        callbackUrl: result.callbackUrl,
+        amount: payAmount,
+        totalLabel,
         form,
-        profileImgUrl: result.profileImgUrl,
-        userId: resolveEntryUserId(),
-        isRenewal: false,
+        photoDataUrl,
+        photoName: photoFile.name || 'photo.jpg',
+        accepted: true,
       })
-      navigate(`/bus-pass/payment?type=${encodeURIComponent(passTypeId)}`)
+      navigate(`/bus-pass/summary?type=${encodeURIComponent(passTypeId)}`)
     } catch (err) {
-      setPayError(err?.message || 'Could not start payment')
-    } finally {
-      setPaying(false)
+      showError(err?.message || 'Could not save application details')
     }
   }
 
@@ -293,7 +336,7 @@ export function PassApplyPage() {
           className="bp-apply__form"
           onSubmit={(e) => {
             e.preventDefault()
-            onProceedToPay()
+            onContinue()
           }}
         >
           <Field
@@ -384,7 +427,12 @@ export function PassApplyPage() {
               required
             />
             <label className="bp-apply__field bp-apply__field--half" htmlFor="gender">
-              <span className="bp-apply__label">Gender</span>
+              <span className="bp-apply__label">
+                Gender
+                <span className="bp-apply__req" aria-hidden="true">
+                  *
+                </span>
+              </span>
               <span className="bp-apply__control bp-apply__control--select">
                 <select
                   id="gender"
@@ -405,7 +453,12 @@ export function PassApplyPage() {
           </div>
 
           <label className="bp-apply__field bp-apply__field--area" htmlFor="address">
-            <span className="bp-apply__label">Applicant Address</span>
+            <span className="bp-apply__label">
+              Applicant Address
+              <span className="bp-apply__req" aria-hidden="true">
+                *
+              </span>
+            </span>
             <span className="bp-apply__control">
               <textarea
                 id="address"
@@ -436,26 +489,62 @@ export function PassApplyPage() {
             onChange={set('aadhar')}
             inputMode="numeric"
             maxLength={12}
-            placeholder="12-digit Aadhaar"
-            required
+            placeholder="12-digit Aadhaar (optional)"
           />
 
-          <label className="bp-apply__photo">
-            <input
-              type="file"
-              accept="image/*,.pdf"
-              capture="user"
-              onChange={(e) => onPhotoPick(e.target.files?.[0] || null)}
-            />
+          <div className="bp-apply__photo">
             <CameraIcon />
             <span className="bp-apply__photo-copy">
               <span className="bp-apply__photo-title">
-                {photoFile ? photoFile.name : 'Capture Selfie / Upload Photo'}
+                {photoBusy ? 'Preparing photo…' : photoFile ? photoFile.name : 'Capture Selfie / Upload Photo'}
+                {!photoFile && !photoBusy ? (
+                  <span className="bp-apply__req" aria-hidden="true">
+                    *
+                  </span>
+                ) : null}
               </span>
-              <span className="bp-apply__photo-hint">JPG, PNG, PDF (Max 2 MB)</span>
+              <span className="bp-apply__photo-hint">
+                JPG or PNG only. Photos over 2 MB are compressed automatically.
+              </span>
+              {photoPreview ? (
+                <img className="bp-apply__photo-preview" src={photoPreview} alt="Selected selfie" />
+              ) : null}
+              <span className="bp-apply__photo-actions">
+                <button
+                  type="button"
+                  className="bp-apply__photo-btn"
+                  disabled={photoBusy}
+                  onClick={() => cameraInputRef.current?.click()}
+                >
+                  Camera
+                </button>
+                <button
+                  type="button"
+                  className="bp-apply__photo-btn bp-apply__photo-btn--ghost"
+                  disabled={photoBusy}
+                  onClick={() => uploadInputRef.current?.click()}
+                >
+                  Upload
+                </button>
+              </span>
             </span>
             <img className="bp-apply__upload-icon" src={uploadCloudIcon} alt="" />
-          </label>
+            <input
+              ref={cameraInputRef}
+              className="bp-apply__photo-input"
+              type="file"
+              accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+              capture="user"
+              onChange={(e) => onPhotoPick(e.target.files?.[0] || null, e.target)}
+            />
+            <input
+              ref={uploadInputRef}
+              className="bp-apply__photo-input"
+              type="file"
+              accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+              onChange={(e) => onPhotoPick(e.target.files?.[0] || null, e.target)}
+            />
+          </div>
         </form>
       </div>
 
@@ -482,12 +571,6 @@ export function PassApplyPage() {
           <span className="bp-apply__terms-copy">I Accept the Terms &amp; Conditions</span>
         </label>
 
-        {payError ? (
-          <p className="bp-apply__pay-error" role="alert">
-            {payError}
-          </p>
-        ) : null}
-
         <div className="bp-apply__pay-bar">
           <div className="bp-apply__total">
             <span className="bp-apply__total-label">Total Price</span>
@@ -496,10 +579,10 @@ export function PassApplyPage() {
           <button
             type="button"
             className="bp-apply__cta"
-            disabled={!accepted || paying}
-            onClick={onProceedToPay}
+            disabled={!accepted || photoBusy}
+            onClick={onContinue}
           >
-            {paying ? 'Starting payment…' : 'Proceed To Pay'}
+            Continue
           </button>
         </div>
       </footer>

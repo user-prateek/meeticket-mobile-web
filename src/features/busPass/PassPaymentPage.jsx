@@ -204,7 +204,7 @@ export function PassPaymentPage() {
   function goBack() {
     clearPendingBusPassPayment()
     if (passTypeId) {
-      navigate(`/bus-pass/apply?type=${encodeURIComponent(passTypeId)}`)
+      navigate(`/bus-pass/summary?type=${encodeURIComponent(passTypeId)}`)
       return
     }
     navigate('/bus-pass')
