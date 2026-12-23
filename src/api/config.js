@@ -100,7 +100,7 @@ export const walkerPassDefaultParkId = String(
 ).trim()
 
 /**
- * Exhibition entry tickets (e.g. 85th All India Industrial Exhibition, Nampally).
+ * Exhibition entry tickets (e.g. 86th All India Industrial Exhibition, Nampally).
  * Orders live on the same host as journey orders (`VITE_ORDERS_BASE_URL`):
  * POST /api/exhibition/orders — mock fallback when orders URL is unset.
  */

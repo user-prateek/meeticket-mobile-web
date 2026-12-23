@@ -16,7 +16,7 @@ export const EXHIBITION_MAX_TICKETS = 10
 
 /** Static event info shown on the booking + ticket screens. */
 export const EXHIBITION = {
-  name: '85th All India Industrial Exhibition 2026',
+  name: '86th All India Industrial Exhibition 2027',
   shortName: 'Exhibition Ticket',
   venue: 'Exhibition Grounds, Nampally',
   area: 'Nampally',

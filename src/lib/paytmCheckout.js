@@ -126,7 +126,7 @@ export function closePaytmCheckout() {
 /**
  * Invoke Paytm CheckoutJS using initiate `pgdata` fields.
  * Optional `onMerchant(eventName, data)` for same-window flows (Bus Pass Web).
- * Checkout is kept inside the in-page host so it does not overflow as a popup.
+ * Journey iframe checkout passes `containInPage: false` so Paytm uses `root: ''`.
  */
 export async function invokePaytmCheckout({
   orderId,
@@ -136,15 +136,19 @@ export async function invokePaytmCheckout({
   tokenType = 'TXN_TOKEN',
   onMerchant,
   root = PAYTM_CHECKOUT_HOST,
+  containInPage = true,
 }) {
   if (!orderId || !txnToken || amount == null || !checkoutJsUrl) {
     throw new Error('Paytm checkout is missing orderId, txnToken, amount, or checkoutJsUrl')
   }
 
-  const rootNode =
-    typeof root === 'string' ? document.querySelector(root) : root instanceof HTMLElement ? root : null
-  if (!rootNode) {
-    throw new Error('Paytm checkout container is missing')
+  let rootNode = null
+  if (containInPage) {
+    rootNode =
+      typeof root === 'string' ? document.querySelector(root) : root instanceof HTMLElement ? root : null
+    if (!rootNode) {
+      throw new Error('Paytm checkout container is missing')
+    }
   }
 
   await loadPaytmCheckoutScript(checkoutJsUrl)
@@ -154,7 +158,7 @@ export async function invokePaytmCheckout({
   }
 
   const config = {
-    root: rootNode,
+    root: containInPage ? rootNode : '',
     flow: 'DEFAULT',
     data: {
       orderId: String(orderId),
@@ -174,15 +178,17 @@ export async function invokePaytmCheckout({
     },
   }
 
-  containCleanup?.()
-  containCleanup = watchPaytmCheckout(rootNode)
+  if (containInPage) {
+    containCleanup?.()
+    containCleanup = watchPaytmCheckout(rootNode)
+  }
 
   await new Promise((resolve, reject) => {
     window.Paytm.CheckoutJS.onLoad(() => {
       window.Paytm.CheckoutJS.init(config)
         .then(() => window.Paytm.CheckoutJS.invoke())
         .then(() => {
-          containPaytmCheckout(rootNode)
+          if (containInPage) containPaytmCheckout(rootNode)
           resolve()
         })
         .catch(reject)

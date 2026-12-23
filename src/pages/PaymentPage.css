@@ -70,51 +70,13 @@
 }
 
 .mt-payment-checkout {
-  min-height: 100%;
-  height: 100%;
+  min-height: 100vh;
   display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-start;
-  padding: 12px;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
   background: #fff;
   text-align: center;
-  overflow: hidden;
-  box-sizing: border-box;
-}
-
-.mt-payment-checkout__root {
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  margin-top: 8px;
-  overflow: auto;
-  -webkit-overflow-scrolling: touch;
-  position: relative;
-}
-
-.mt-payment-checkout__root,
-.mt-payment-checkout__root > *,
-.mt-payment-checkout__root iframe {
-  max-width: 100%;
-}
-
-.mt-payment-checkout__root iframe {
-  width: 100% !important;
-  height: 100% !important;
-  border: 0;
-}
-
-#mt-paytm-checkout-host #paytm-checkoutjs,
-#mt-paytm-checkout-host #paytm-app {
-  position: relative !important;
-  inset: auto !important;
-  width: 100% !important;
-  max-width: 100% !important;
-  height: auto !important;
-  max-height: none !important;
-  min-height: 100%;
-  background: transparent !important;
 }
 
 .mt-payment-checkout__msg {

@@ -1,11 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useAtomValue } from 'jotai'
 import { getPaytmPgData } from '../api/orders'
-import {
-  closePaytmCheckout,
-  invokePaytmCheckout,
-  PAYTM_CHECKOUT_HOST_ID,
-} from '../lib/paytmCheckout'
+import { invokePaytmCheckout } from '../lib/paytmCheckout'
 import { orderAtom } from '../store/journey'
 import './PaymentPage.css'
 
@@ -26,7 +22,7 @@ export function PaymentCheckoutPage() {
       try {
         setStatus('loading')
         setError('')
-        await invokePaytmCheckout(pg)
+        await invokePaytmCheckout({ ...pg, containInPage: false })
         if (!cancelled) setStatus('opened')
       } catch (err) {
         if (cancelled) return
@@ -44,7 +40,6 @@ export function PaymentCheckoutPage() {
     startCheckout()
     return () => {
       cancelled = true
-      closePaytmCheckout()
     }
   }, [pg.amount, pg.checkoutJsUrl, pg.orderId, pg.txnToken])
 
@@ -52,16 +47,9 @@ export function PaymentCheckoutPage() {
     <div className="mt-payment-checkout">
       {status === 'loading' ? <p className="mt-payment-checkout__msg">Opening Paytm…</p> : null}
       {status === 'opened' ? (
-        <p className="mt-payment-checkout__msg">Complete payment below.</p>
+        <p className="mt-payment-checkout__msg">Complete payment in the Paytm window.</p>
       ) : null}
       {status === 'error' ? <p className="mt-payment-checkout__error">{error}</p> : null}
-      {status !== 'error' ? (
-        <div
-          id={PAYTM_CHECKOUT_HOST_ID}
-          className="mt-payment-checkout__root"
-          aria-label="Paytm checkout"
-        />
-      ) : null}
     </div>
   )
 }
