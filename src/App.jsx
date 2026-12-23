@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect } from 'react'
 import { useSetAtom } from 'jotai'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { DeccanwoodAuthGate } from './pages/DeccanwoodAuthGate'
 import { AlertHost } from './components/Alert'
 import { MobileShell } from './components/MobileShell'
 import { BookingsSkeleton, JourneySkeleton } from './components/skeletons/PageSkeleton'
@@ -160,6 +161,13 @@ const ExhibitionTicketsPage = lazy(() =>
     default: m.ExhibitionTicketsPage,
   })),
 )
+const DeccanwoodWebView = lazy(() => import('./pages/DeccanwoodWebView').then((m) => ({ default: m.DeccanwoodWebView })),)
+const PackagesPage = lazy(() =>import('./pages/PackagesPage').then((m) => ({ default: m.PackagesPage })),)
+const ForestCalendarPage = lazy(() =>import('./pages/ForestCalendarPage').then((m) => ({ default: m.ForestCalendarPage })),)
+const ForestPackageDetailPage = lazy(() =>import('./pages/ForestPackageDetailPage').then((m) => ({default: m.ForestPackageDetailPage,})),)
+const ForestContactPage = lazy(() =>import('./pages/ForestContactPage').then((m) => ({ default: m.ForestContactPage })),)
+const ForestPaymentPage = lazy(() =>import('./pages/ForestPaymentPage').then((m) => ({ default: m.ForestPaymentPage })),)
+const ForestSuccessPage = lazy(() =>import('./pages/ForestSuccessPage').then((m) => ({ default: m.ForestSuccessPage })),)
 
 function RouteFallback() {
   const path = useLocation().pathname
@@ -209,6 +217,25 @@ function RouteFallback() {
         role="status"
       >
         Preparing payment…
+      </div>
+    )
+  }
+  if (path.startsWith('/deccanwood-view')) {
+    return (
+      <div
+        style={{
+          minHeight: '100dvh',
+          background: '#f5f6f8',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: '#6b7280',
+          fontSize: 14,
+          fontWeight: 600,
+        }}
+        role="status"
+      >
+        Loading Forest Safari…
       </div>
     )
   }
@@ -404,6 +431,15 @@ export default function App() {
                     <Route path="/exhibition/payment/failed" element={<PaymentFailedPage />} />
                     <Route path="/exhibition/success" element={<ExhibitionSuccessPage />} />
                     <Route path="/bus/summary" element={<BusTicketSummaryPage />} />
+                    <Route path="/deccanwood-view" element={<DeccanwoodAuthGate />}>
+                      <Route index element={<DeccanwoodWebView />} />
+                      <Route path="packages" element={<PackagesPage />} />
+                      <Route path="calendar" element={<ForestCalendarPage />} />
+                      <Route path="package/:destinationId" element={<ForestPackageDetailPage />} />
+                      <Route path="contact" element={<ForestContactPage />} />
+                      <Route path="payment" element={<ForestPaymentPage />} />
+                      <Route path="success" element={<ForestSuccessPage />} />
+                    </Route>
                     <Route path="/success" element={<SuccessPage />} />
                     <Route path="/gotohome" element={<GoToHomePage />} />
                     <Route path="/" element={<HomeRoute />} />
