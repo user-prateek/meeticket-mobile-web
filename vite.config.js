@@ -6,6 +6,9 @@ export default defineConfig(({ mode }) => {
   const refexTarget = (env.VITE_REFEX_BASE_URL || '').replace(/\/$/, '')
   const ordersTarget = (env.VITE_ORDERS_BASE_URL || '').replace(/\/$/, '')
   const qrTarget = (env.VITE_QR_BASE_URL || '').replace(/\/$/, '')
+  const deccanwoodTarget = (
+    env.VITE_DECCANWOOD_BASE_URL || 'https://meeticket.telangana.gov.in/deccanwood/api'
+  ).replace(/\/$/, '')
 
   const proxy = {}
   if (refexTarget) {
@@ -30,6 +33,14 @@ export default defineConfig(({ mode }) => {
       changeOrigin: true,
       secure: true,
       rewrite: (path) => path.replace(/^\/qr-api/, ''),
+    }
+  }
+  if (deccanwoodTarget) {
+    proxy['/deccanwood-api'] = {
+      target: deccanwoodTarget,
+      changeOrigin: true,
+      secure: true,
+      rewrite: (path) => path.replace(/^\/deccanwood-api/, ''),
     }
   }
 

@@ -12,6 +12,9 @@ const SESSION_QUERY_KEYS = new Set([
   'mobile',
   'phone',
   'phone_number',
+  'pin',
+  'pinnumber',
+  'pin_number',
   'name',
   'user_name',
   'username',
@@ -25,6 +28,8 @@ const SESSION_QUERY_KEYS = new Set([
   'ola_access_token',
   'token_type',
   'expires_in',
+  'deccanauth',
+  'deccan_auth',
 ])
 
 /** Trip keys Flutter puts on `/journey` — never strip these. */

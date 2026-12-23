@@ -11,6 +11,7 @@ function firstParam(params, keys) {
 /**
  * User fields from WebView / deep-link query params:
  *   user_id, mobile, name, email, mbt (metro bearer token)
+ * PIN is never read from the URL or stored.
  */
 export function parseUserQuery(source) {
   const params =
@@ -38,12 +39,27 @@ export function parseUserQuery(source) {
   return Object.keys(partial).length ? partial : null
 }
 
+function withoutPin(user) {
+  if (!user || typeof user !== 'object') return user
+  if (!('pin' in user) && !('pinNumber' in user) && !('pin_number' in user)) return user
+  const next = { ...user }
+  delete next.pin
+  delete next.pinNumber
+  delete next.pin_number
+  return next
+}
+
 /** @returns {{ userId?: string, mobile?: string, name?: string, email?: string, metroBearerToken?: string } | null} */
 export function loadUserContext() {
   if (typeof sessionStorage === 'undefined') return null
   try {
     const raw = sessionStorage.getItem(USER_KEY)
-    return raw ? JSON.parse(raw) : null
+    if (!raw) return null
+    const parsed = withoutPin(JSON.parse(raw))
+    if (parsed && raw !== JSON.stringify(parsed)) {
+      sessionStorage.setItem(USER_KEY, JSON.stringify(parsed))
+    }
+    return parsed
   } catch {
     return null
   }
@@ -56,7 +72,7 @@ export function captureUserFromSearch(search = '') {
   if (!parsed) return loadUserContext()
 
   const prev = loadUserContext() || {}
-  const next = { ...prev, ...parsed }
+  const next = withoutPin({ ...prev, ...parsed })
   sessionStorage.setItem(USER_KEY, JSON.stringify(next))
   return next
 }
@@ -69,9 +85,10 @@ export function getUserContext() {
 export function persistUserPatch(patch = {}) {
   if (typeof sessionStorage === 'undefined') return loadUserContext()
   const prev = loadUserContext() || {}
-  const next = { ...prev }
+  const next = { ...withoutPin(prev) }
   for (const [key, value] of Object.entries(patch)) {
     if (value === undefined) continue
+    if (key === 'pin' || key === 'pinNumber' || key === 'pin_number') continue
     next[key] = value
   }
   sessionStorage.setItem(USER_KEY, JSON.stringify(next))
