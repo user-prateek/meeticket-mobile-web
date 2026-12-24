@@ -20,12 +20,15 @@ import { getDeccanwoodToken, rejectIfUnauthorized } from '../lib/authSession'
  * Booking calls send the bearer captured from the native deccanAuth handoff.
  */
 
-const DECCANWOOD_DIRECT_BASE = String(import.meta.env.VITE_DECCANWOOD_BASE_URL || '').trim()
+const DECCANWOOD_FALLBACK_BASE = 'https://meeticket.telangana.gov.in/deccanwood/api'
+const DECCANWOOD_DIRECT_BASE = String(
+  import.meta.env.VITE_DECCANWOOD_BASE_URL || DECCANWOOD_FALLBACK_BASE,
+)
+  .trim()
+  .replace(/\/$/, '')
 
-/** Dev: `/deccanwood-api` → Vite proxy (CORS). Prod: direct host. */
-export const deccanwoodBaseUrl = import.meta.env.DEV
-  ? '/deccanwood-api'
-  : DECCANWOOD_DIRECT_BASE
+/** Direct Deccanwood API host. Same origin in dev and production. */
+export const deccanwoodBaseUrl = DECCANWOOD_DIRECT_BASE
 
 function toIso(date) {
   const y = date.getFullYear()
