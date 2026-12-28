@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useSetAtom } from 'jotai'
 import meeticketLogo from '../../assets/brands/meeticket.png'
@@ -19,6 +19,7 @@ import { showAlertAtom } from '../../store/alert'
 import { BackIcon } from '../../components/icons'
 import { useAppNavigate } from '../../hooks/useAppNavigate'
 import { useAppSession } from '../../hooks/useAppSession'
+import { PassSelfieCamera } from './PassSelfieCamera'
 import './PassApplyPage.css'
 
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024
@@ -158,6 +159,7 @@ export function PassApplyPage() {
   })
   const [photoPreview, setPhotoPreview] = useState('')
   const [photoBusy, setPhotoBusy] = useState(false)
+  const [cameraOpen, setCameraOpen] = useState(false)
   const [accepted, setAccepted] = useState(Boolean(draft?.accepted))
   const [subTypes, setSubTypes] = useState([])
   const [flatTotalLabel, setFlatTotalLabel] = useState('—')
@@ -237,6 +239,23 @@ export function PassApplyPage() {
       setPhotoBusy(false)
     }
   }
+
+  function openCamera() {
+    if (photoBusy) return
+    if (navigator.mediaDevices?.getUserMedia) {
+      setCameraOpen(true)
+      return
+    }
+    cameraInputRef.current?.click()
+  }
+
+  const onCameraUnavailable = useCallback(
+    (message) => {
+      setCameraOpen(false)
+      showAlert({ msg: message, error: true })
+    },
+    [showAlert],
+  )
 
   async function onContinue() {
     if (!accepted || photoBusy) return
@@ -514,7 +533,7 @@ export function PassApplyPage() {
                   type="button"
                   className="bp-apply__photo-btn"
                   disabled={photoBusy}
-                  onClick={() => cameraInputRef.current?.click()}
+                  onClick={openCamera}
                 >
                   Camera
                 </button>
@@ -533,7 +552,7 @@ export function PassApplyPage() {
               ref={cameraInputRef}
               className="bp-apply__photo-input"
               type="file"
-              accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+              accept="image/*"
               capture="user"
               onChange={(e) => onPhotoPick(e.target.files?.[0] || null, e.target)}
             />
@@ -586,6 +605,18 @@ export function PassApplyPage() {
           </button>
         </div>
       </footer>
+
+      {cameraOpen ? (
+        <PassSelfieCamera
+          open
+          onCapture={(file) => {
+            setCameraOpen(false)
+            onPhotoPick(file)
+          }}
+          onCancel={() => setCameraOpen(false)}
+          onUnavailable={onCameraUnavailable}
+        />
+      ) : null}
     </div>
   )
 }
