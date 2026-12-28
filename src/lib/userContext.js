@@ -25,6 +25,7 @@ export function getEntryUserId() {
 /**
  * User fields from WebView / deep-link query params:
  *   user_id, mobile, name, email, mbt (metro bearer token)
+ * PIN is never read from the URL or stored.
  */
 export function parseUserQuery(source) {
   const params =
@@ -58,9 +59,23 @@ function omitUserId(profile) {
   return rest
 }
 
+function withoutPin(user) {
+  if (!user || typeof user !== 'object') return user
+  if (!('pin' in user) && !('pinNumber' in user) && !('pin_number' in user)) return user
+  const next = { ...user }
+  delete next.pin
+  delete next.pinNumber
+  delete next.pin_number
+  return next
+}
+
+function sanitizeStoredUser(profile) {
+  return withoutPin(omitUserId(profile))
+}
+
 function writeUserContext(profile) {
   if (typeof sessionStorage === 'undefined') return profile
-  const safe = omitUserId(profile) || {}
+  const safe = sanitizeStoredUser(profile) || {}
   sessionStorage.setItem(USER_KEY, JSON.stringify(safe))
   return safe
 }
@@ -71,7 +86,11 @@ export function loadUserContext() {
   try {
     const raw = sessionStorage.getItem(USER_KEY)
     if (!raw) return null
-    return omitUserId(JSON.parse(raw))
+    const parsed = sanitizeStoredUser(JSON.parse(raw))
+    if (parsed && raw !== JSON.stringify(parsed)) {
+      sessionStorage.setItem(USER_KEY, JSON.stringify(parsed))
+    }
+    return parsed
   } catch {
     return null
   }
@@ -89,8 +108,7 @@ export function captureUserFromSearch(search = '') {
 
   const prev = loadUserContext() || {}
   const { userId: _fromUrl, ...restParsed } = parsed
-  const next = writeUserContext({ ...prev, ...restParsed })
-  return next
+  return writeUserContext({ ...prev, ...restParsed })
 }
 
 export function getUserContext() {
@@ -136,14 +154,15 @@ export function searchWithEntryUserId(search = '') {
   return params.toString()
 }
 
-/** Merge fields into the session user profile (same storage as userAtom). Never stores userId. */
+/** Merge fields into the session user profile (same storage as userAtom). Never stores userId or PIN. */
 export function persistUserPatch(patch = {}) {
   if (typeof sessionStorage === 'undefined') return loadUserContext()
   if (patch.userId != null) rememberEntryUserId(patch.userId)
   const prev = loadUserContext() || {}
-  const next = { ...prev }
+  const next = { ...withoutPin(prev) }
   for (const [key, value] of Object.entries(patch)) {
     if (value === undefined || key === 'userId') continue
+    if (key === 'pin' || key === 'pinNumber' || key === 'pin_number') continue
     next[key] = value
   }
   return writeUserContext(next)

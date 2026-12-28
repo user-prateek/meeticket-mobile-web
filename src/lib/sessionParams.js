@@ -7,6 +7,14 @@ const SESSION_QUERY_KEYS = new Set([
   'src',
   'versionname',
   'appversion',
+  'user_id',
+  'userid',
+  'mobile',
+  'phone',
+  'phone_number',
+  'pin',
+  'pinnumber',
+  'pin_number',
   'name',
   'user_name',
   'username',
@@ -20,6 +28,8 @@ const SESSION_QUERY_KEYS = new Set([
   'ola_access_token',
   'token_type',
   'expires_in',
+  'deccanauth',
+  'deccan_auth',
 ])
 
 /** Kept on the URL (not stripped) — trip + `user_id` for order create without sessionStorage. */

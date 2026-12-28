@@ -1,0 +1,265 @@
+.dw-pay {
+  --dw-navy: #060496;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #f3f4f6;
+}
+
+.dw-pay__body {
+  flex: 1;
+  overflow: auto;
+  padding: 14px 14px 110px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.dw-pay__summary {
+  background: #fff;
+  border-radius: 14px;
+  padding: 12px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dw-pay__park {
+  display: grid;
+  grid-template-columns: 56px 1fr auto;
+  gap: 10px;
+  align-items: start;
+}
+
+.dw-pay__park img {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+
+.dw-pay__park > div {
+  min-width: 0;
+}
+
+.dw-pay__park strong {
+  display: block;
+  font-size: 14px;
+  color: #111827;
+  overflow-wrap: anywhere;
+}
+
+.dw-pay__park span {
+  display: block;
+  font-size: 12px;
+  color: #6b7280;
+  margin-top: 2px;
+}
+
+.dw-pay__line {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  color: #374151;
+}
+
+.dw-pay__line > span:not(.dw-pay__icon) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.dw-pay__icon {
+  color: #060496;
+  display: grid;
+  place-items: center;
+}
+
+.dw-pay__edit {
+  border: 0;
+  background: transparent;
+  color: #060496;
+  font-weight: 700;
+  font-size: 12px;
+  padding: 0;
+}
+
+.dw-pay__block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dw-pay__expand {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 0 2px 22px;
+}
+
+.dw-pay__stepper {
+  box-shadow: none;
+  border: 1px solid #e5e7eb;
+  padding: 10px 12px;
+}
+
+.dw-pay__expand-empty {
+  margin: 0;
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.dw-pay__cottages {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dw-pay__cottage {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #fff;
+  padding: 8px;
+}
+
+.dw-pay__cottage.is-selected {
+  border-color: #060496;
+  box-shadow: 0 0 0 1px #060496;
+}
+
+.dw-pay__cottage img {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+.dw-pay__cottage-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.dw-pay__cottage-body strong {
+  font-size: 13px;
+  color: #111827;
+}
+
+.dw-pay__cottage-body span {
+  font-size: 11px;
+  color: #6b7280;
+}
+
+.dw-pay__cottage-body em {
+  margin-top: 2px;
+  font-style: normal;
+  font-weight: 700;
+  color: #060496;
+  font-size: 12px;
+}
+
+.dw-pay__methods {
+  background: #fff;
+  border-radius: 14px;
+  padding: 14px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+}
+
+.dw-pay__methods h3 {
+  margin: 0 0 12px;
+  font-size: 16px;
+  color: #111827;
+}
+
+.dw-pay__method {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid #eef0f4;
+}
+
+.dw-pay__method:first-of-type {
+  border-top: 0;
+}
+
+.dw-pay__method strong {
+  display: block;
+  font-size: 14px;
+  color: #111827;
+}
+
+.dw-pay__method span {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.dw-pay__method.is-selected strong {
+  color: #060496;
+}
+
+.dw-pay__method input {
+  accent-color: #060496;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 390px) {
+  .dw-pay__body {
+    padding: 12px 12px 110px;
+  }
+
+  .dw-pay__expand {
+    padding-left: 0;
+  }
+
+  .dw-pay__park {
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+
+  .dw-pay__park img {
+    width: 48px;
+    height: 48px;
+  }
+
+  .dw-pay__edit {
+    min-height: 32px;
+    min-width: 40px;
+  }
+}
+
+@media (max-width: 360px) {
+  .dw-pay__line {
+    font-size: 12px;
+  }
+
+  .dw-pay__methods {
+    padding: 12px;
+  }
+
+  .dw-pay__methods h3 {
+    font-size: 15px;
+  }
+
+  .dw-pay__stepper {
+    padding: 8px 10px;
+  }
+}
