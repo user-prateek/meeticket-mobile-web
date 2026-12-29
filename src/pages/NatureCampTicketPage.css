@@ -1,0 +1,60 @@
+.nc-ticket {
+  min-height: 100%;
+  background: #f5f6f8;
+}
+
+.nc-ticket__body {
+  padding: 16px 14px 24px;
+}
+
+.nc-ticket__qr {
+  display: grid;
+  place-items: center;
+  background: #fff;
+  border-radius: 12px;
+  padding: 16px;
+  margin: 12px 0;
+}
+
+.nc-ticket__error {
+  color: #b91c1c;
+}
+
+.nc-ticket__facility {
+  background: #fff;
+  border-radius: 12px;
+  padding: 12px;
+  margin-top: 10px;
+}
+
+.nc-ticket__facility p,
+.nc-ticket__body p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: #374151;
+}
+
+.nc-ticket__grand {
+  margin-top: 14px !important;
+  font-weight: 700;
+  color: #060496 !important;
+}
+
+.nc-ticket__body h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.nc-ticket__summary {
+  margin-top: 14px;
+}
+
+.nc-ticket__body button {
+  margin-top: 10px;
+  border: 0;
+  background: #e8ebf8;
+  color: #060496;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-weight: 700;
+}

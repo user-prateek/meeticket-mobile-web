@@ -2,16 +2,21 @@ import { FeaturedParkCard } from './FeaturedParkCard'
 import { ParkGridCard } from './ParkGridCard'
 
 /**
- * Renders featured + curated grid from already-merged park rows.
- * Featured park is never repeated in the grid.
+ * Featured Deccanwood card stays on top.
+ * Curated Nature Escapes below comes from the park listing API.
  */
-export function ParkListing({ parks, onDetails }) {
-  const featured = parks.find((park) => park.isFeatured) || null
-  const gridParks = parks.filter((park) => !park.isFeatured)
+export function ParkListing({
+  featuredPark,
+  parks = [],
+  curatedLoading = false,
+  curatedError = '',
+  onDetails,
+}) {
+  const gridParks = parks.filter((park) => !park.isFeatured && !park.isDeccanwood)
 
   return (
     <div className="dw-listing">
-      {featured ? <FeaturedParkCard park={featured} onDetails={onDetails} /> : null}
+      {featuredPark ? <FeaturedParkCard park={featuredPark} onDetails={onDetails} /> : null}
 
       <section className="dw-curated" aria-labelledby="dw-curated-heading">
         <h3 id="dw-curated-heading" className="dw-curated__title">
@@ -19,15 +24,20 @@ export function ParkListing({ parks, onDetails }) {
         </h3>
         <p className="dw-curated__subtitle">Official Telangana Forest Department Verified</p>
 
-        {gridParks.length > 0 ? (
+        {curatedLoading ? <p className="dw-listing__empty">Loading parks…</p> : null}
+        {!curatedLoading && curatedError ? (
+          <p className="dw-listing__empty">{curatedError}</p>
+        ) : null}
+        {!curatedLoading && !curatedError && gridParks.length > 0 ? (
           <div className="dw-curated__grid">
             {gridParks.map((park) => (
               <ParkGridCard key={park.parkId} park={park} onDetails={onDetails} />
             ))}
           </div>
-        ) : (
-          <p className="dw-listing__empty">No parks match your filters.</p>
-        )}
+        ) : null}
+        {!curatedLoading && !curatedError && gridParks.length === 0 ? (
+          <p className="dw-listing__empty">No parks match your search.</p>
+        ) : null}
       </section>
     </div>
   )

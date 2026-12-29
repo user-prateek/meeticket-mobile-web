@@ -7,6 +7,9 @@ import '../features/deccanwood/components/deccanwoodShared.css'
 import { formatForestDate, formatForestMoney, loadBookingState } from '../features/deccanwood/lib/bookingState'
 import { dateOnly } from '../features/deccanwood/lib/stayPrice'
 import { notifyBookingResult } from '../features/deccanwood/lib/nativeBridge'
+import { clearDeccanwoodRideReturn } from '../features/deccanwood/lib/rideRedirect'
+import pickupServiceImage from '../assets/deccanwood/pickup-service.png'
+import dropServiceImage from '../assets/deccanwood/drop-service.png'
 import './ForestSuccessPage.css'
 
 function qrSrc(value) {
@@ -23,6 +26,10 @@ export function ForestSuccessPage() {
   const orderId = searchParams.get('orderId') || booking.orderId || ''
   const [ticket, setTicket] = useState(null)
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    clearDeccanwoodRideReturn()
+  }, [])
 
   useEffect(() => {
     if (!orderId) {
@@ -67,6 +74,13 @@ export function ForestSuccessPage() {
     window.open(`https://www.google.com/maps/search/?api=1&query=${lat},${lng}`, '_blank')
   }
 
+  function openRideService(service) {
+    const next = new URLSearchParams()
+    if (orderId) next.set('orderId', orderId)
+    const query = next.toString()
+    navigate(`/deccanwood-view/${service}${query ? `?${query}` : ''}`)
+  }
+
   return (
     <section className="dw-success">
       <div className="dw-success__hero">
@@ -75,6 +89,25 @@ export function ForestSuccessPage() {
         </div>
         <h1>Booking Confirmed</h1>
         <p>A confirmation has been sent to your email and mobile number.</p>
+      </div>
+
+      <div className="dw-success__services">
+        <button
+          type="button"
+          className="dw-success__service"
+          onClick={() => openRideService('pickup')}
+        >
+          <img src={pickupServiceImage} alt="" draggable={false} />
+          <span>Pickup Service</span>
+        </button>
+        <button
+          type="button"
+          className="dw-success__service is-drop"
+          onClick={() => openRideService('drop')}
+        >
+          <img src={dropServiceImage} alt="" draggable={false} />
+          <span>Drop Service</span>
+        </button>
       </div>
 
       <div className="dw-success__id">Order ID : {orderId || '—'}</div>

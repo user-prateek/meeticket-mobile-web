@@ -30,6 +30,9 @@ const SESSION_QUERY_KEYS = new Set([
   'expires_in',
   'deccanauth',
   'deccan_auth',
+  'auth2',
+  'parkauth',
+  'park_auth',
 ])
 
 /** Kept on the URL (not stripped) — trip + `user_id` for order create without sessionStorage. */

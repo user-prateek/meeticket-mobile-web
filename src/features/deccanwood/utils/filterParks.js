@@ -18,7 +18,7 @@ export function filterParks(parks, { query = '', category = 'all' } = {}) {
     if (!matchesCategory) return false
     if (!normalizedQuery) return true
 
-    return String(park.parkName || '')
+    return `${park.parkName || ''} ${park.displayName || ''} ${park.name || ''}`
       .toLowerCase()
       .includes(normalizedQuery)
   })

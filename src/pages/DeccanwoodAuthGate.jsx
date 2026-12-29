@@ -16,6 +16,8 @@ import {
   SESSION_EXPIRED_EVENT,
 } from '../features/deccanwood/lib/authSession'
 import { leaveDeccanwood } from '../features/deccanwood/lib/nativeBridge'
+import { captureDeccanwoodTripFromSearch } from '../features/deccanwood/lib/tripContext'
+import { rememberIncomingParkAuth } from '../features/natureCamps/lib/parkAuthSession'
 import './DeccanwoodAuthGate.css'
 
 function isHubPath(pathname) {
@@ -33,6 +35,8 @@ export function DeccanwoodAuthGate() {
 
   useLayoutEffect(() => {
     rememberIncomingDeccanAuth(location.search)
+    rememberIncomingParkAuth(location.search)
+    captureDeccanwoodTripFromSearch(location.search)
   }, [location.search])
 
   useEffect(() => {

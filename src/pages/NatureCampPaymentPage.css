@@ -1,0 +1,71 @@
+.nc-pay .dw-pay__body {
+  padding-bottom: 20px;
+}
+
+.nc-pay .dw-pay__body > * {
+  flex-shrink: 0;
+}
+
+.nc-pay .dw-pay__park.nc-no-image {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.nc-pay .dw-pay__edit:disabled {
+  opacity: 0.4;
+}
+
+.nc-pay .nc-pay__expand {
+  padding-left: 0;
+}
+
+.nc-pay .dw-pay__cottage.nc-no-image {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.nc-pay__status,
+.nc-pay__error {
+  margin: 0;
+  font-size: 13px;
+  color: #374151;
+}
+
+.nc-pay__error {
+  color: #b91c1c;
+}
+
+.nc-pay__secondary {
+  align-self: flex-start;
+  border: 0;
+  border-radius: 8px;
+  background: #e8ebf8;
+  color: #060496;
+  padding: 8px 14px;
+  font-weight: 700;
+}
+
+.nc-pay__link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.nc-pay__link h3,
+.nc-pay__link p {
+  margin: 0;
+}
+
+.nc-pay__link p {
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.nc-pay__link a {
+  color: #060496;
+  font-weight: 700;
+}
+
+.nc-pay__link .nc-pay__secondary {
+  align-self: center;
+}

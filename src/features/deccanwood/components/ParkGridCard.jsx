@@ -3,16 +3,24 @@ import { formatParkPrice } from '../utils/filterParks'
 export function ParkGridCard({ park, onDetails }) {
   if (!park) return null
 
+  function open() {
+    onDetails?.(park)
+  }
+
   return (
-    <article className="dw-grid-card">
+    <article className="dw-grid-card" style={{ cursor: 'pointer' }} onClick={open}>
       <div className="dw-grid-card__media">
-        <img
-          className="dw-grid-card__image"
-          src={park.image}
-          alt={park.parkName}
-          draggable={false}
-        />
-        <span className="dw-grid-card__badge">{park.category}</span>
+        {park.image ? (
+          <img
+            className="dw-grid-card__image"
+            src={park.image}
+            alt={park.parkName}
+            draggable={false}
+          />
+        ) : (
+          <div className="dw-grid-card__image" aria-hidden="true" />
+        )}
+        {park.category ? <span className="dw-grid-card__badge">{park.category}</span> : null}
       </div>
 
       <div className="dw-grid-card__body">
@@ -22,14 +30,21 @@ export function ParkGridCard({ park, onDetails }) {
         <div className="dw-grid-card__divider" />
 
         <div className="dw-grid-card__footer">
-          <div className="dw-price dw-price--grid">
-            <span className="dw-price__label">From</span>
-            <span className="dw-price__value">{formatParkPrice(park.price)}</span>
-          </div>
+          {park.price != null ? (
+            <div className="dw-price dw-price--grid">
+              <span className="dw-price__label">From</span>
+              <span className="dw-price__value">{formatParkPrice(park.price)}</span>
+            </div>
+          ) : (
+            <span />
+          )}
           <button
             type="button"
             className="dw-details dw-details--soft"
-            onClick={() => onDetails?.(park)}
+            onClick={(event) => {
+              event.stopPropagation()
+              open()
+            }}
           >
             Details
           </button>

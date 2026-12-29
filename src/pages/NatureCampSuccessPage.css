@@ -1,0 +1,32 @@
+.nc-success > * {
+  flex-shrink: 0;
+}
+
+.nc-success .dw-success__id {
+  overflow-wrap: anywhere;
+}
+
+.nc-success .dw-success__park.nc-no-image {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.nc-success .dw-success__qr p {
+  margin: 0;
+  max-width: 220px;
+  text-align: center;
+  font-size: 13px;
+  color: #4b5563;
+}
+
+.nc-success .dw-success__map:disabled {
+  opacity: 0.45;
+}
+
+.nc-success__link {
+  border: 0;
+  background: transparent;
+  color: #060496;
+  font-weight: 700;
+  font-size: 14px;
+  padding: 8px;
+}

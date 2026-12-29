@@ -1,8 +1,9 @@
 /**
  * Build the Deccanwood WebView URL from trusted API identity + backend token.
- * Query user fields are hints only. The web module authenticates deccanAuth.
+ * Query user fields are hints only. The web module authenticates deccanAuth
+ * for Deccanwood booking and auth2 for park listing / generic park booking.
  *
- * Never log the returned URL: it contains the access token.
+ * Never log the returned URL: it contains the access tokens.
  * Never substitute example names, emails, mobiles, or tokens.
  */
 
@@ -23,11 +24,13 @@ export function buildDeccanwoodWebViewUrl({
   src,
   versionName,
   deccanAuth,
+  auth2,
 } = {}) {
   const token = String(deccanAuth || '').trim()
   if (!token) {
     throw new Error('Authentication token is required')
   }
+  const parkToken = String(auth2 || '').trim()
   const base = String(origin || '').replace(/\/$/, '')
   if (!base) {
     throw new Error('Deccanwood web origin is required')
@@ -41,6 +44,7 @@ export function buildDeccanwoodWebViewUrl({
   appendIfPresent(url.searchParams, 'src', src)
   appendIfPresent(url.searchParams, 'versionName', versionName)
   url.searchParams.set('deccanAuth', token)
+  if (parkToken) url.searchParams.set('auth2', parkToken)
   return url.toString()
 }
 
@@ -52,6 +56,12 @@ export function maskDeccanwoodUrl(url) {
       const masked =
         token.length <= 10 ? '***' : `${token.slice(0, 6)}...${token.slice(-4)}`
       parsed.searchParams.set('deccanAuth', masked)
+    }
+    const parkToken = parsed.searchParams.get('auth2')
+    if (parkToken) {
+      const masked =
+        parkToken.length <= 10 ? '***' : `${parkToken.slice(0, 6)}...${parkToken.slice(-4)}`
+      parsed.searchParams.set('auth2', masked)
     }
     return parsed.toString()
   } catch {

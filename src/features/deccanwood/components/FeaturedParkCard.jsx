@@ -5,12 +5,16 @@ export function FeaturedParkCard({ park, onDetails }) {
 
   return (
     <article className="dw-featured">
-      <img
-        className="dw-featured__image"
-        src={park.image}
-        alt={park.parkName}
-        draggable={false}
-      />
+      {park.image ? (
+        <img
+          className="dw-featured__image"
+          src={park.image}
+          alt={park.parkName}
+          draggable={false}
+        />
+      ) : (
+        <div className="dw-featured__image" aria-hidden="true" />
+      )}
 
       <div className="dw-featured__top">
         <span className="dw-featured__badge">{park.category || park.parkName}</span>
@@ -23,10 +27,14 @@ export function FeaturedParkCard({ park, onDetails }) {
         <div className="dw-featured__divider" />
 
         <div className="dw-featured__footer">
-          <div className="dw-price">
-            <span className="dw-price__label">From</span>
-            <span className="dw-price__value">{formatParkPrice(park.price)}</span>
-          </div>
+          {park.price != null ? (
+            <div className="dw-price">
+              <span className="dw-price__label">From</span>
+              <span className="dw-price__value">{formatParkPrice(park.price)}</span>
+            </div>
+          ) : (
+            <span />
+          )}
           <button
             type="button"
             className="dw-details dw-details--solid"

@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, useLayoutEffect } from 'react'
 import { useSetAtom } from 'jotai'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { DeccanwoodAuthGate } from './pages/DeccanwoodAuthGate'
+import { DeccanwoodRideBackGuard } from './features/deccanwood/components/DeccanwoodRideBackGuard'
+import { NatureCampRideBackGuard } from './features/natureCamps/components/NatureCampRideBackGuard'
 import { AlertHost } from './components/Alert'
 import { MobileShell } from './components/MobileShell'
 import { BookingsSkeleton, JourneySkeleton } from './components/skeletons/PageSkeleton'
@@ -18,6 +20,7 @@ import {
   stripOlaOauthSearch,
 } from './lib/olaOauth'
 import { sessionStrippedSearch } from './lib/sessionParams'
+import { rememberIncomingParkAuth } from './features/natureCamps/lib/parkAuthSession'
 import {
   captureJourneyModeFromSearch,
   demoJourneyPath,
@@ -171,6 +174,16 @@ const ForestPackageDetailPage = lazy(() =>import('./pages/ForestPackageDetailPag
 const ForestContactPage = lazy(() =>import('./pages/ForestContactPage').then((m) => ({ default: m.ForestContactPage })),)
 const ForestPaymentPage = lazy(() =>import('./pages/ForestPaymentPage').then((m) => ({ default: m.ForestPaymentPage })),)
 const ForestSuccessPage = lazy(() =>import('./pages/ForestSuccessPage').then((m) => ({ default: m.ForestSuccessPage })),)
+const ForestRideLocationPage = lazy(() =>
+  import('./pages/ForestRideLocationPage').then((m) => ({ default: m.ForestRideLocationPage })),
+)
+const NatureCampAuthGate = lazy(() => import('./pages/NatureCampAuthGate').then((m) => ({ default: m.NatureCampAuthGate })),)
+const NatureCampCalendarPage = lazy(() => import('./pages/NatureCampCalendarPage').then((m) => ({ default: m.NatureCampCalendarPage })),)
+const NatureCampRideLocationPage = lazy(() => import('./pages/NatureCampRideLocationPage').then((m) => ({ default: m.NatureCampRideLocationPage,})),)
+const NatureCampBookPage = lazy(() => import('./pages/NatureCampBookPage').then((m) => ({ default: m.NatureCampBookPage })),)
+const NatureCampPaymentPage = lazy(() => import('./pages/NatureCampPaymentPage').then((m) => ({ default: m.NatureCampPaymentPage })),)
+const NatureCampSuccessPage = lazy(() => import('./pages/NatureCampSuccessPage').then((m) => ({ default: m.NatureCampSuccessPage })),)
+const NatureCampTicketPage = lazy(() => import('./pages/NatureCampTicketPage').then((m) => ({ default: m.NatureCampTicketPage })),)
 
 function RouteFallback() {
   const path = useLocation().pathname
@@ -223,7 +236,7 @@ function RouteFallback() {
       </div>
     )
   }
-  if (path.startsWith('/deccanwood-view')) {
+  if (path.startsWith('/deccanwood-view') || path.startsWith('/nature-camps')) {
     return (
       <div
         style={{
@@ -286,6 +299,7 @@ function AppContextSync() {
   useEffect(() => {
     const appContext = captureAppContextFromSearch(location.search)
     setAppContext(appContext)
+    rememberIncomingParkAuth(location.search)
     captureJourneyModeFromSearch(location.search)
     // Journey-only: `/journey?sc=1` on, trip entry without sc=1 off. Never used by /ride.
     captureShowCabFromSearch(location.pathname, location.search)
@@ -385,6 +399,8 @@ export default function App() {
   return (
     <>
       <AppContextSync />
+      <DeccanwoodRideBackGuard />
+      <NatureCampRideBackGuard />
       <AlertHost />
       <Suspense fallback={<RouteFallback />}>
         <Routes>
@@ -443,6 +459,17 @@ export default function App() {
                       <Route path="contact" element={<ForestContactPage />} />
                       <Route path="payment" element={<ForestPaymentPage />} />
                       <Route path="success" element={<ForestSuccessPage />} />
+                      <Route path="pickup" element={<ForestRideLocationPage service="pickup" />} />
+                      <Route path="drop" element={<ForestRideLocationPage service="drop" />} />
+                    </Route>
+                    <Route path="/nature-camps" element={<NatureCampAuthGate />}>
+                      <Route path="ticket/:bookingId" element={<NatureCampTicketPage />} />
+                      <Route path=":parkId" element={<NatureCampCalendarPage />} />
+                      <Route path=":parkId/book" element={<NatureCampBookPage />} />
+                      <Route path=":parkId/pickup" element={<NatureCampRideLocationPage service="pickup" />} />
+                      <Route path=":parkId/drop" element={<NatureCampRideLocationPage service="drop" />} />
+                      <Route path=":parkId/payment" element={<NatureCampPaymentPage />} />
+                      <Route path=":parkId/success" element={<NatureCampSuccessPage />} />
                     </Route>
                     <Route path="/success" element={<SuccessPage />} />
                     <Route path="/gotohome" element={<GoToHomePage />} />

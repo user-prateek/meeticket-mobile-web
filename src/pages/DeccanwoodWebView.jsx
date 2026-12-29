@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useSetAtom } from 'jotai'
 import { Header } from '../components/Header'
@@ -16,27 +16,62 @@ import {
   isDeccanwoodAuthenticated,
 } from '../features/deccanwood/lib/deccanwoodAuth'
 import { leaveDeccanwood } from '../features/deccanwood/lib/nativeBridge'
+import { fetchNatureCamps } from '../features/natureCamps/api/parkApi'
+import { mapNatureCamp } from '../features/natureCamps/lib/parkMap'
+import { saveSelectedPark } from '../features/natureCamps/lib/parkBookingState'
+import { getParkAuthToken } from '../features/natureCamps/lib/parkAuthSession'
 import { showAlertAtom } from '../store/alert'
 import './DeccanwoodWebView.css'
 
-/**
- * Landing page shell. Data comes from three mock “API” sources merged by parkId.
- * Later: swap parkDataSource getters to real APIs; keep mergeParkData + UI as-is.
- */
+function loadFeaturedDeccanwood() {
+  const merged = mergeParkData(getParkListing(), getParkRatings(), getParkDistances())
+  const featured = merged.find((park) => park.isFeatured) || merged[0] || null
+  if (!featured) return null
+  return { ...featured, isFeatured: true, isDeccanwood: true }
+}
+
 export function DeccanwoodWebView() {
   const navigate = useNavigate()
   const showAlert = useSetAtom(showAlertAtom)
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('all')
+  const [curatedParks, setCuratedParks] = useState([])
+  const [curatedLoading, setCuratedLoading] = useState(true)
+  const [curatedError, setCuratedError] = useState('')
 
-  const parks = useMemo(
-    () => mergeParkData(getParkListing(), getParkRatings(), getParkDistances()),
-    [],
-  )
+  const featuredPark = useMemo(() => loadFeaturedDeccanwood(), [])
 
-  const visibleParks = useMemo(
-    () => filterParks(parks, { query, category }),
-    [parks, query, category],
+  useEffect(() => {
+    const controller = new AbortController()
+    setCuratedLoading(true)
+    fetchNatureCamps({ signal: controller.signal })
+      .then((rows) => {
+        if (controller.signal.aborted) return
+        const mapped = rows
+          .map(mapNatureCamp)
+          .filter((park) => park.parkId && park.isActive && !park.isDeccanwood)
+        setCuratedParks(mapped)
+        setCuratedError('')
+      })
+      .catch((err) => {
+        if (controller.signal.aborted || err?.name === 'AbortError') return
+        setCuratedParks([])
+        setCuratedError(err?.message || 'Could not load nature camps.')
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setCuratedLoading(false)
+      })
+    return () => controller.abort()
+  }, [])
+
+  const visibleFeatured = useMemo(() => {
+    if (!featuredPark) return null
+    return filterParks([featuredPark], { query, category })[0] || null
+  }, [featuredPark, query, category])
+
+  const visibleCurated = useMemo(
+    () => filterParks(curatedParks, { query, category }),
+    [curatedParks, query, category],
   )
 
   function goBack() {
@@ -45,12 +80,23 @@ export function DeccanwoodWebView() {
 
   function openParkDetails(park) {
     if (!park?.parkId) return
-    if (!isDeccanwoodAuthenticated()) {
-      showAlert({ msg: AUTH_REQUIRED_MESSAGE, error: true })
+    if (park.isDeccanwood) {
+      if (!isDeccanwoodAuthenticated()) {
+        showAlert({ msg: AUTH_REQUIRED_MESSAGE, error: true })
+        return
+      }
+      navigate('/deccanwood-view/packages?parkId=1')
       return
     }
-    // Deccan Woods & Trails → packages listing
-    navigate(`/deccanwood-view/packages?parkId=${encodeURIComponent(park.parkId)}`)
+    if (!getParkAuthToken()) {
+      showAlert({
+        msg: 'Park authentication is required. Please reopen Forest Safari from the MeeTicket app.',
+        error: true,
+      })
+      return
+    }
+    saveSelectedPark(park)
+    navigate(`/nature-camps/${encodeURIComponent(park.parkId)}`)
   }
 
   return (
@@ -89,7 +135,13 @@ export function DeccanwoodWebView() {
           })}
         </div>
 
-        <ParkListing parks={visibleParks} onDetails={openParkDetails} />
+        <ParkListing
+          featuredPark={visibleFeatured}
+          parks={visibleCurated}
+          curatedLoading={curatedLoading}
+          curatedError={curatedError}
+          onDetails={openParkDetails}
+        />
       </div>
     </section>
   )
