@@ -261,7 +261,7 @@ export function JourneySummaryPage() {
                 <b>{seats}</b>
                 <button
                   type="button"
-                  onClick={() => setSeats((count) => Math.min(9, count + 1))}
+                  disabled
                   aria-label="Add passenger"
                 >
                   <PlusIcon />
