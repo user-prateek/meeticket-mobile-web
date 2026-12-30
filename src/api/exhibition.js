@@ -165,9 +165,8 @@ export function getRecentExhibitionMobiles(limit = 2) {
 
 function bookingStatusRank(booking) {
   const status = String(booking?.status || '').toUpperCase()
+  if (status === 'USED' || status === 'EXPIRED') return 4
   if (status === 'VALID' || status === 'CONFIRMED') return 3
-  if (status === 'USED') return 2
-  if (status === 'EXPIRED') return 2
   if (status === 'PENDING') return 1
   return 0
 }
@@ -250,7 +249,9 @@ function saveBooking(booking) {
   const store = readStore()
   const bookingDate = bookingDateKey(booking) || todayDateKey()
   const key = bookingOrderKey(booking)
-  const enriched = preferBooking(key ? store[key] : null, { ...booking, bookingDate })
+  const prev = key ? store[key] : null
+  // Incoming/network fields win. Local cache is only a fallback for missing keys.
+  const enriched = { ...(prev || {}), ...booking, bookingDate }
   if (bookingDate === todayDateKey() && key) {
     store[key] = enriched
     writeStore(collapseStore(store))
@@ -630,33 +631,21 @@ export function confirmExhibitionBooking(orderId, patch = {}) {
 
 /**
  * GET /api/exhibition/orders/{orderId} — booking details for success / shareable `?order=` URLs.
- * Falls back to local store if the live call fails.
+ * Success page uses the network payload only; localStorage is not a display fallback.
  */
 export async function fetchExhibitionOrder(orderId, { signal } = {}) {
   const id = String(orderId || '').trim()
   if (!id) return null
-  const local = findLocalBooking(id)
-  const resolvedOrderId = String(local?.orderId || local?.order_id || id).trim()
-  const url = exhibitionOrderDetailUrl(resolvedOrderId)
+  const url = exhibitionOrderDetailUrl(id)
+  if (!url) throw new Error('Exhibition orders API URL is not configured')
 
-  if (url) {
-    try {
-      if (import.meta.env.DEV) {
-        console.info('[exhibition] GET', url, { orderId: resolvedOrderId, headers: ['X-API-Key'] })
-      }
-      const data = await GetRequest(url, {}, { signal, headers: exhibitionAuthHeaders() })
-      const booking = normalizeExhibitionOrder(
-        data,
-        local || { orderId: resolvedOrderId, venue: EXHIBITION.venue },
-      )
-      if (booking) return saveBooking(booking)
-    } catch (err) {
-      if (err?.name === 'AbortError') throw err
-      if (!local) throw err
-    }
+  if (import.meta.env.DEV) {
+    console.info('[exhibition] GET', url, { orderId: id, headers: ['X-API-Key'] })
   }
-
-  return local
+  const data = await GetRequest(url, {}, { signal, headers: exhibitionAuthHeaders() })
+  const booking = normalizeExhibitionOrder(data, { orderId: id, venue: EXHIBITION.venue })
+  if (booking) saveBooking(booking)
+  return booking
 }
 
 /** @deprecated Prefer fetchExhibitionOrder — alias for success page. */

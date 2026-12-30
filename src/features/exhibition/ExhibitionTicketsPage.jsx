@@ -18,7 +18,9 @@ import './ExhibitionPage.css'
 function ticketStatusBadge(ticket) {
   if (isExhibitionTicketExpired(ticket)) return { label: 'EXPIRED', tone: 'expired' }
   const status = String(ticket?.status || '').toUpperCase()
-  if (status === 'FAILED' || status === 'CANCELLED') return { label: status, tone: 'expired' }
+  if (status === 'FAILED' || status === 'CANCELLED' || status === 'USED') {
+    return { label: status, tone: 'expired' }
+  }
   if (status === 'PENDING') return { label: 'PENDING', tone: 'pending' }
   return { label: 'ACTIVE', tone: 'active' }
 }
