@@ -163,23 +163,67 @@ export function getRecentExhibitionMobiles(limit = 2) {
   return out.slice(0, limit)
 }
 
+function bookingStatusRank(booking) {
+  const status = String(booking?.status || '').toUpperCase()
+  if (status === 'VALID' || status === 'CONFIRMED') return 3
+  if (status === 'USED') return 2
+  if (status === 'EXPIRED') return 2
+  if (status === 'PENDING') return 1
+  return 0
+}
+
+function bookingOrderKey(booking) {
+  return String(booking?.orderId || booking?.order_id || booking?.bookingId || booking?.booking_id || '').trim()
+}
+
+function bookingIds(booking) {
+  return [booking?.orderId, booking?.order_id, booking?.bookingId, booking?.booking_id]
+    .map((value) => String(value || '').trim())
+    .filter(Boolean)
+}
+
+/** Keep the confirmed ticket when the same order was stored twice (EXH-… then MTK-…). */
+function preferBooking(current, incoming) {
+  if (!current) return incoming
+  if (!incoming) return current
+  return bookingStatusRank(incoming) > bookingStatusRank(current)
+    ? { ...current, ...incoming }
+    : { ...incoming, ...current }
+}
+
+function collapseStore(store) {
+  const collapsed = {}
+  for (const raw of Object.values(store || {})) {
+    if (!raw || typeof raw !== 'object') continue
+    const key = bookingOrderKey(raw)
+    if (!key) continue
+    collapsed[key] = preferBooking(collapsed[key], raw)
+  }
+  return collapsed
+}
+
+function storesMatch(a, b) {
+  const aKeys = Object.keys(a || {})
+  const bKeys = Object.keys(b || {})
+  if (aKeys.length !== bKeys.length) return false
+  return aKeys.every((key) => b[key] === a[key])
+}
+
 function readStore() {
   if (typeof localStorage === 'undefined') return {}
   try {
     const parsed = JSON.parse(localStorage.getItem(STORE_KEY) || '{}')
     if (!parsed || typeof parsed !== 'object') return {}
     const today = todayDateKey()
-    let pruned = false
     const kept = {}
     for (const [k, v] of Object.entries(parsed)) {
       if (v && typeof v === 'object' && bookingDateKey(v) === today) {
         kept[k] = v
-      } else {
-        pruned = true
       }
     }
-    if (pruned) writeStore(kept)
-    return kept
+    const collapsed = collapseStore(kept)
+    if (!storesMatch(parsed, collapsed)) writeStore(collapsed)
+    return collapsed
   } catch {
     return {}
   }
@@ -194,13 +238,22 @@ function writeStore(store) {
   }
 }
 
+function findLocalBooking(id) {
+  const needle = String(id || '').trim()
+  if (!needle) return null
+  const store = readStore()
+  if (store[needle]) return store[needle]
+  return Object.values(store).find((booking) => bookingIds(booking).includes(needle)) || null
+}
+
 function saveBooking(booking) {
   const store = readStore()
   const bookingDate = bookingDateKey(booking) || todayDateKey()
-  const enriched = { ...booking, bookingDate }
-  if (bookingDate === todayDateKey()) {
-    store[enriched.bookingId] = enriched
-    writeStore(store)
+  const key = bookingOrderKey(booking)
+  const enriched = preferBooking(key ? store[key] : null, { ...booking, bookingDate })
+  if (bookingDate === todayDateKey() && key) {
+    store[key] = enriched
+    writeStore(collapseStore(store))
   }
   if (enriched.mobile) rememberExhibitionMobile(enriched.mobile)
   return enriched
@@ -561,7 +614,7 @@ export function isExhibitionOrderId(orderId) {
 export function confirmExhibitionBooking(orderId, patch = {}) {
   const id = String(orderId || '').trim()
   if (!id) return null
-  const prev = readStore()[id] || { orderId: id, bookingId: id, qrValue: id }
+  const prev = findLocalBooking(id) || { orderId: id, bookingId: id, qrValue: id }
   const bookingId = String(patch.bookingId || patch.booking_id || prev.bookingId || id).trim()
   return saveBooking({
     ...prev,
@@ -582,16 +635,20 @@ export function confirmExhibitionBooking(orderId, patch = {}) {
 export async function fetchExhibitionOrder(orderId, { signal } = {}) {
   const id = String(orderId || '').trim()
   if (!id) return null
-  const local = readStore()[id] || null
-  const url = exhibitionOrderDetailUrl(id)
+  const local = findLocalBooking(id)
+  const resolvedOrderId = String(local?.orderId || local?.order_id || id).trim()
+  const url = exhibitionOrderDetailUrl(resolvedOrderId)
 
   if (url) {
     try {
       if (import.meta.env.DEV) {
-        console.info('[exhibition] GET', url, { orderId: id, headers: ['X-API-Key'] })
+        console.info('[exhibition] GET', url, { orderId: resolvedOrderId, headers: ['X-API-Key'] })
       }
       const data = await GetRequest(url, {}, { signal, headers: exhibitionAuthHeaders() })
-      const booking = normalizeExhibitionOrder(data, local || { orderId: id, venue: EXHIBITION.venue })
+      const booking = normalizeExhibitionOrder(
+        data,
+        local || { orderId: resolvedOrderId, venue: EXHIBITION.venue },
+      )
       if (booking) return saveBooking(booking)
     } catch (err) {
       if (err?.name === 'AbortError') throw err
@@ -669,38 +726,73 @@ function normalizeTicketListItem(raw) {
   }
 }
 
+function ticketMatchIds(item) {
+  return [item?.orderId, item?.order_id, item?.bookingId, item?.booking_id]
+    .map((value) => String(value || '').trim())
+    .filter(Boolean)
+}
+
+function ticketsShareId(a, b) {
+  const ids = new Set(ticketMatchIds(a))
+  return ticketMatchIds(b).some((id) => ids.has(id))
+}
+
+/** Same order: network wins. Different orders: keep both. */
+function mergeExhibitionTicketLists(local, remote) {
+  const merged = []
+  const usedRemote = new Set()
+
+  for (const localItem of local) {
+    const remoteItem = remote.find((item) => ticketsShareId(localItem, item))
+    if (remoteItem) {
+      usedRemote.add(remoteItem)
+      merged.push(remoteItem)
+    } else {
+      merged.push(localItem)
+    }
+  }
+
+  for (const remoteItem of remote) {
+    if (usedRemote.has(remoteItem)) continue
+    if (merged.some((item) => ticketsShareId(item, remoteItem))) continue
+    merged.push(remoteItem)
+  }
+
+  return merged.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+}
+
 /** Locally saved exhibition bookings for today on this device, newest first. */
 export function listLocalExhibitionBookings({ mobile } = {}) {
   const filterMobile = String(mobile || '').replace(/\D/g, '')
   const store = readStore()
-  const seen = new Set()
-  const items = []
+  const byOrder = new Map()
   for (const raw of Object.values(store)) {
     const item = normalizeTicketListItem(raw)
     if (!item) continue
     if (filterMobile && String(item.mobile || '').replace(/\D/g, '') !== filterMobile) continue
     const key = item.orderId || item.bookingId
-    if (seen.has(key)) continue
-    seen.add(key)
-    items.push(item)
+    byOrder.set(key, preferBooking(byOrder.get(key), item))
   }
-  return items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+  return [...byOrder.values()].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
 }
 
 /**
  * Fetch exhibition tickets for the list screen:
  * - Guest with `guestToken`: GET /api/exhibition/guest/bookings
- * - User with `userId`:      GET /api/exhibition/users/{userId}/bookings
+ * - Otherwise: GET /api/exhibition/users/{identifier}/bookings
+ *   identifier is mobile when present, otherwise user id.
  * Merges with today's local bookings (filtered by `mobile` when provided).
  */
 export async function fetchExhibitionTickets({ userId, guestToken, mobile, signal } = {}) {
   const local = listLocalExhibitionBookings({ mobile })
   const filterMobile = String(mobile || '').replace(/\D/g, '')
+  const identifierMobile = /^[6-9]\d{9}$/.test(filterMobile) ? filterMobile : ''
   const resolvedUserId = guestToken ? '' : resolveEntryUserId(userId)
+  const identifier = identifierMobile || resolvedUserId
   const url = guestToken
     ? urls.exhibitionGuestBookings
-    : resolvedUserId && urls.exhibitionUserBookings
-      ? `${urls.exhibitionUserBookings}/${encodeURIComponent(resolvedUserId)}/bookings`
+    : identifier && urls.exhibitionUserBookings
+      ? `${urls.exhibitionUserBookings}/${encodeURIComponent(identifier)}/bookings`
       : ''
 
   if (!url) return local
@@ -711,12 +803,13 @@ export async function fetchExhibitionTickets({ userId, guestToken, mobile, signa
     const remote = rows
       .map(normalizeTicketListItem)
       .filter(Boolean)
-      .filter((item) => !filterMobile || String(item.mobile || '').replace(/\D/g, '') === filterMobile)
+      .filter((item) => {
+        if (!filterMobile) return true
+        const itemMobile = String(item.mobile || '').replace(/\D/g, '')
+        return !itemMobile || itemMobile === filterMobile
+      })
 
-    const byId = new Map()
-    for (const item of local) byId.set(item.orderId || item.bookingId, item)
-    for (const item of remote) byId.set(item.orderId || item.bookingId, item)
-    return [...byId.values()].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+    return mergeExhibitionTicketLists(local, remote)
   } catch (err) {
     if (err?.name === 'AbortError') throw err
     if (local.length > 0) return local

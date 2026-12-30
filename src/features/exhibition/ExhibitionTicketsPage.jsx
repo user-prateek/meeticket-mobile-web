@@ -8,7 +8,9 @@ import {
   ticketsLabel,
 } from '../../api/exhibition'
 import { EXHIBITION_ROOT, exhibitionSuccessPath } from '../../lib/exhibitionPaths'
+import { resolveEntryUserId } from '../../lib/userContext'
 import { useAppNavigate } from '../../hooks/useAppNavigate'
+import { useAppSession } from '../../hooks/useAppSession'
 import meeTicketLogo from '../../assets/brands/meeticket.png'
 import { ExhibitionTentIcon, TicketIcon } from './icons'
 import './ExhibitionPage.css'
@@ -24,7 +26,9 @@ function ticketStatusBadge(ticket) {
 export function ExhibitionTicketsPage() {
   const navigate = useAppNavigate()
   const [params] = useSearchParams()
-  const mobile = String(params.get('mobile') || '').replace(/\D/g, '')
+  const { user } = useAppSession()
+  const mobile = String(params.get('mobile') || user?.mobile || '').replace(/\D/g, '')
+  const userId = resolveEntryUserId(user?.userId)
   const [tickets, setTickets] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -32,7 +36,7 @@ export function ExhibitionTicketsPage() {
   useEffect(() => {
     let active = true
     const ctrl = new AbortController()
-    fetchExhibitionTickets({ mobile, signal: ctrl.signal })
+    fetchExhibitionTickets({ mobile, userId, signal: ctrl.signal })
       .then((list) => {
         if (!active) return
         setTickets(Array.isArray(list) ? list : [])
@@ -48,7 +52,7 @@ export function ExhibitionTicketsPage() {
       active = false
       ctrl.abort()
     }
-  }, [mobile])
+  }, [mobile, userId])
 
   function openTicket(ticket) {
     const id = ticket.orderId || ticket.bookingId

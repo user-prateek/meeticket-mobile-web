@@ -207,6 +207,6 @@ export const urls = {
   exhibitionOtpSend: ordersBaseUrl ? `${ordersBaseUrl}/api/exhibition/otp/send` : '',
   exhibitionOtpVerify: ordersBaseUrl ? `${ordersBaseUrl}/api/exhibition/otp/verify` : '',
   exhibitionGuestBookings: ordersBaseUrl ? `${ordersBaseUrl}/api/exhibition/guest/bookings` : '',
-  /** GET /api/exhibition/users/{userId}/bookings */
+  /** GET /api/exhibition/users/{identifier}/bookings — identifier is mobile or user id. */
   exhibitionUserBookings: ordersBaseUrl ? `${ordersBaseUrl}/api/exhibition/users` : '',
 }
