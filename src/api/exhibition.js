@@ -7,7 +7,7 @@ import {
   normalizePgStatusResponse,
 } from './orders'
 import { dedupeInFlight } from '../lib/dedupeRequest'
-import { MAP_NATIVE_INTERCEPT } from '../lib/mapGuide'
+import { MAP_NATIVE_INTERCEPT, openGoogleDirections } from '../lib/mapGuide'
 import { resolveEntryUserId } from '../lib/userContext'
 import { toExhibitionApiError } from './exhibitionOtp'
 
@@ -70,12 +70,78 @@ export function formatExhibitionValidDate(bookedAt) {
   return `${dd}-${mm}-${yyyy}`
 }
 
-/**
- * Map Direction — Google Maps /dir with destination only (no origin).
- * Maps uses the user’s current location as the start. Same `mt_native=1`
- * WebView intercept flag as journey Map Guide.
- */
-export function openExhibitionMapDirections() {
+function readMapCoord(value) {
+  if (value == null || value === '') return null
+  const n = Number(value)
+  return Number.isFinite(n) ? n : null
+}
+
+function originFromSearch(search = '') {
+  const raw = String(search || '')
+  const params = new URLSearchParams(raw.startsWith('?') ? raw.slice(1) : raw)
+  const lat = readMapCoord(
+    params.get('from_lat') || params.get('lat') || params.get('user_lat'),
+  )
+  const lng = readMapCoord(
+    params.get('from_lon') ||
+      params.get('from_lng') ||
+      params.get('lng') ||
+      params.get('lon') ||
+      params.get('user_lng') ||
+      params.get('user_lon'),
+  )
+  if (lat == null || lng == null) return null
+  return { lat, lng, label: 'Your location' }
+}
+
+let cachedMapOrigin = originFromSearch(
+  typeof window !== 'undefined' ? window.location.search : '',
+)
+
+function rememberMapOrigin(point) {
+  const lat = readMapCoord(point?.lat)
+  const lng = readMapCoord(point?.lng)
+  if (lat == null || lng == null) return null
+  cachedMapOrigin = { lat, lng, label: String(point?.label || 'Your location') }
+  return cachedMapOrigin
+}
+
+export function hasExhibitionMapOrigin() {
+  return Boolean(
+    rememberMapOrigin(
+      originFromSearch(typeof window !== 'undefined' ? window.location.search : ''),
+    ) || cachedMapOrigin,
+  )
+}
+
+/** Prefetch origin so Map Direction can open in the same click as journey Map Guide. */
+export function prefetchExhibitionMapOrigin() {
+  const fromUrl = originFromSearch(
+    typeof window !== 'undefined' ? window.location.search : '',
+  )
+  if (fromUrl) return Promise.resolve(rememberMapOrigin(fromUrl))
+  if (cachedMapOrigin) return Promise.resolve(cachedMapOrigin)
+  if (typeof navigator === 'undefined' || !navigator.geolocation) {
+    return Promise.resolve(null)
+  }
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        resolve(
+          rememberMapOrigin({
+            lat: position.coords.latitude,
+            lng: position.coords.longitude,
+            label: 'Your location',
+          }),
+        )
+      },
+      () => resolve(null),
+      { enableHighAccuracy: true, maximumAge: 30000, timeout: 12000 },
+    )
+  })
+}
+
+function openExhibitionDestinationOnly() {
   const params = new URLSearchParams({
     api: '1',
     destination: `${EXHIBITION.lat},${EXHIBITION.lng}`,
@@ -83,10 +149,27 @@ export function openExhibitionMapDirections() {
   })
   if (EXHIBITION.venue) params.set('destination_name', EXHIBITION.venue)
   params.set(MAP_NATIVE_INTERCEPT, '1')
-
   const url = `https://www.google.com/maps/dir/?${params.toString()}`
   if (import.meta.env.DEV) console.info('[exhibition] map directions', url)
   window.open(url, '_blank', 'noopener,noreferrer')
+}
+
+/**
+ * Map Direction — pass origin when location is available so Android can open
+ * Maps the same way as journey Map Guide. If location is missing, omit origin
+ * and let Google Maps use the current location.
+ */
+export function openExhibitionMapDirections(origin) {
+  const from = rememberMapOrigin(origin) || cachedMapOrigin
+  if (from) {
+    openGoogleDirections(
+      from,
+      { lat: EXHIBITION.lat, lng: EXHIBITION.lng, label: EXHIBITION.venue },
+      'driving',
+    )
+    return true
+  }
+  openExhibitionDestinationOnly()
   return true
 }
 
