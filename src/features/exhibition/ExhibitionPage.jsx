@@ -18,6 +18,7 @@ import {
 } from '../../api/exhibitionOtp'
 import { useAppNavigate } from '../../hooks/useAppNavigate'
 import { useAppSession } from '../../hooks/useAppSession'
+import { GOTO_HOME_PATH } from '../../lib/appContext'
 import {
   EXHIBITION_PAYMENT,
   EXHIBITION_TICKETS,
@@ -353,7 +354,7 @@ export function ExhibitionPage() {
           <button
             type="button"
             className="ex__back"
-            onClick={() => navigate(-1)}
+            onClick={() => navigate(GOTO_HOME_PATH, { replace: true })}
             aria-label="Go back"
           >
             <ArrowBackIcon />

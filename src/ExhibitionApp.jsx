@@ -42,6 +42,9 @@ const PaymentCallbackPage = lazy(() =>
 const PaymentFailedPage = lazy(() =>
   import('./pages/PaymentFailedPage').then((m) => ({ default: m.PaymentFailedPage })),
 )
+const GoToHomePage = lazy(() =>
+  import('./pages/GoToHomePage').then((m) => ({ default: m.GoToHomePage })),
+)
 
 function ExhibitionSessionSync() {
   const location = useLocation()
@@ -87,6 +90,7 @@ export default function ExhibitionApp() {
         <Routes>
           <Route path={EXHIBITION_PAYMENT_CHECKOUT} element={<PaymentCheckoutPage />} />
           <Route path={EXHIBITION_PAYMENT_CALLBACK} element={<PaymentCallbackPage />} />
+          <Route path="/gotohome" element={<GoToHomePage />} />
           <Route
             path="*"
             element={
