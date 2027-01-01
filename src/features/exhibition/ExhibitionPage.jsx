@@ -8,6 +8,7 @@ import {
   fetchExhibitionConfig,
   formatInr,
   rememberExhibitionMobile,
+  resolveExhibitionMapOrigin,
   ticketsLabel,
 } from '../../api/exhibition'
 import { exhibitionRequireOtp } from '../../api/config'
@@ -159,6 +160,10 @@ export function ExhibitionPage() {
   const [serverOtpRequired, setServerOtpRequired] = useState(null)
   // Bumped on every send/close so late responses for an older OTP are ignored.
   const otpSessionRef = useRef(0)
+
+  useEffect(() => {
+    resolveExhibitionMapOrigin({ refresh: true })
+  }, [])
 
   useEffect(() => {
     if (mobileLocked) return undefined

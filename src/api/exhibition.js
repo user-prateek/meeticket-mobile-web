@@ -7,7 +7,7 @@ import {
   normalizePgStatusResponse,
 } from './orders'
 import { dedupeInFlight } from '../lib/dedupeRequest'
-import { MAP_NATIVE_INTERCEPT, openGoogleDirections } from '../lib/mapGuide'
+import { openGoogleDirections } from '../lib/mapGuide'
 import { resolveEntryUserId } from '../lib/userContext'
 import { toExhibitionApiError } from './exhibitionOtp'
 
@@ -76,51 +76,45 @@ function readMapCoord(value) {
   return Number.isFinite(n) ? n : null
 }
 
+function originPoint(lat, lng, label) {
+  const la = readMapCoord(lat)
+  const lo = readMapCoord(lng)
+  if (la == null || lo == null) return null
+  if (la < -90 || la > 90 || lo < -180 || lo > 180) return null
+  return { lat: la, lng: lo, label: String(label || 'Your location') }
+}
+
+const MAP_ORIGIN_KEY = 'mt:exhibition:map-origin'
+const FALLBACK_ORIGIN = { lat: 17.385, lng: 78.4867, label: 'Hyderabad' }
+
 function originFromSearch(search = '') {
   const raw = String(search || '')
   const params = new URLSearchParams(raw.startsWith('?') ? raw.slice(1) : raw)
-  const lat = readMapCoord(
-    params.get('from_lat') || params.get('lat') || params.get('user_lat'),
-  )
-  const lng = readMapCoord(
-    params.get('from_lon') ||
-      params.get('from_lng') ||
-      params.get('lng') ||
-      params.get('lon') ||
-      params.get('user_lng') ||
-      params.get('user_lon'),
-  )
-  if (lat == null || lng == null) return null
-  return { lat, lng, label: 'Your location' }
+  return originPoint(params.get('from_lat'), params.get('from_lon'), 'Your location')
 }
 
-let cachedMapOrigin = originFromSearch(
-  typeof window !== 'undefined' ? window.location.search : '',
-)
-
-function rememberMapOrigin(point) {
-  const lat = readMapCoord(point?.lat)
-  const lng = readMapCoord(point?.lng)
-  if (lat == null || lng == null) return null
-  cachedMapOrigin = { lat, lng, label: String(point?.label || 'Your location') }
-  return cachedMapOrigin
+function readStoredMapOrigin() {
+  if (typeof sessionStorage === 'undefined') return null
+  try {
+    const parsed = JSON.parse(sessionStorage.getItem(MAP_ORIGIN_KEY) || 'null')
+    return originPoint(parsed?.lat, parsed?.lng, parsed?.label)
+  } catch {
+    return null
+  }
 }
 
-export function hasExhibitionMapOrigin() {
-  return Boolean(
-    rememberMapOrigin(
-      originFromSearch(typeof window !== 'undefined' ? window.location.search : ''),
-    ) || cachedMapOrigin,
-  )
+function storeMapOrigin(point) {
+  const origin = originPoint(point?.lat, point?.lng, point?.label)
+  if (!origin) return null
+  try {
+    sessionStorage?.setItem(MAP_ORIGIN_KEY, JSON.stringify(origin))
+  } catch {
+    /* storage blocked */
+  }
+  return origin
 }
 
-/** Prefetch origin so Map Direction can open in the same click as journey Map Guide. */
-export function prefetchExhibitionMapOrigin() {
-  const fromUrl = originFromSearch(
-    typeof window !== 'undefined' ? window.location.search : '',
-  )
-  if (fromUrl) return Promise.resolve(rememberMapOrigin(fromUrl))
-  if (cachedMapOrigin) return Promise.resolve(cachedMapOrigin)
+function readGpsMapOrigin() {
   if (typeof navigator === 'undefined' || !navigator.geolocation) {
     return Promise.resolve(null)
   }
@@ -128,48 +122,66 @@ export function prefetchExhibitionMapOrigin() {
     navigator.geolocation.getCurrentPosition(
       (position) => {
         resolve(
-          rememberMapOrigin({
-            lat: position.coords.latitude,
-            lng: position.coords.longitude,
-            label: 'Your location',
-          }),
+          originPoint(
+            position?.coords?.latitude,
+            position?.coords?.longitude,
+            'Your location',
+          ),
         )
       },
       () => resolve(null),
-      { enableHighAccuracy: true, maximumAge: 30000, timeout: 12000 },
+      { enableHighAccuracy: true, timeout: 15000 },
     )
   })
 }
 
-function openExhibitionDestinationOnly() {
-  const params = new URLSearchParams({
-    api: '1',
-    destination: `${EXHIBITION.lat},${EXHIBITION.lng}`,
-    travelmode: 'driving',
+let originResolve = null
+
+/**
+ * Resolve Exhibition Map Direction origin once per session:
+ * URL from_lat/from_lon, else browser geolocation, else Hyderabad fallback.
+ * `refresh` re-resolves on a new Exhibition home visit so a later session
+ * does not keep an earlier origin.
+ */
+export function resolveExhibitionMapOrigin({ refresh = false } = {}) {
+  const fromUrl = originFromSearch(
+    typeof window !== 'undefined' ? window.location.search : '',
+  )
+  if (fromUrl) return Promise.resolve(storeMapOrigin(fromUrl))
+
+  if (!refresh) {
+    const stored = readStoredMapOrigin()
+    if (stored) return Promise.resolve(stored)
+  } else {
+    try {
+      sessionStorage?.removeItem(MAP_ORIGIN_KEY)
+    } catch {
+      /* storage blocked */
+    }
+  }
+
+  if (originResolve) return originResolve
+  originResolve = readGpsMapOrigin().then((gps) => {
+    originResolve = null
+    return storeMapOrigin(gps || FALLBACK_ORIGIN)
   })
-  if (EXHIBITION.venue) params.set('destination_name', EXHIBITION.venue)
-  params.set(MAP_NATIVE_INTERCEPT, '1')
-  const url = `https://www.google.com/maps/dir/?${params.toString()}`
-  if (import.meta.env.DEV) console.info('[exhibition] map directions', url)
-  window.open(url, '_blank', 'noopener,noreferrer')
+  return originResolve
 }
 
 /**
- * Map Direction — pass origin when location is available so Android can open
- * Maps the same way as journey Map Guide. If location is missing, omit origin
- * and let Google Maps use the current location.
+ * Map Direction — reuse the working Google Maps launcher.
+ * Origin is the session value resolved on Exhibition load.
  */
-export function openExhibitionMapDirections(origin) {
-  const from = rememberMapOrigin(origin) || cachedMapOrigin
-  if (from) {
-    openGoogleDirections(
-      from,
-      { lat: EXHIBITION.lat, lng: EXHIBITION.lng, label: EXHIBITION.venue },
-      'driving',
-    )
-    return true
-  }
-  openExhibitionDestinationOnly()
+export function openExhibitionMapDirections() {
+  const from =
+    originFromSearch(typeof window !== 'undefined' ? window.location.search : '') ||
+    readStoredMapOrigin() ||
+    FALLBACK_ORIGIN
+  openGoogleDirections(
+    from,
+    { lat: EXHIBITION.lat, lng: EXHIBITION.lng, label: EXHIBITION.venue },
+    'driving',
+  )
   return true
 }
 

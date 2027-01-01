@@ -9,9 +9,8 @@ import {
   bookingTicketCount,
   fetchExhibitionOrder,
   formatExhibitionValidDate,
-  hasExhibitionMapOrigin,
   openExhibitionMapDirections,
-  prefetchExhibitionMapOrigin,
+  resolveExhibitionMapOrigin,
   ticketsLabel,
 } from '../../api/exhibition'
 import { GOTO_HOME_PATH } from '../../lib/appContext'
@@ -61,7 +60,7 @@ export function ExhibitionSuccessPage() {
   }, [orderId, isPreview])
 
   useEffect(() => {
-    prefetchExhibitionMapOrigin()
+    resolveExhibitionMapOrigin()
   }, [])
 
   const qrRef = useRef(null)
@@ -88,13 +87,7 @@ export function ExhibitionSuccessPage() {
   }
 
   function onMapDirection() {
-    if (hasExhibitionMapOrigin()) {
-      openExhibitionMapDirections()
-      return
-    }
-    prefetchExhibitionMapOrigin().then((origin) => {
-      openExhibitionMapDirections(origin)
-    })
+    openExhibitionMapDirections()
   }
 
   function onBack() {
