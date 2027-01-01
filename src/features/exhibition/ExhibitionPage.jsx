@@ -23,6 +23,7 @@ import {
   EXHIBITION_PAYMENT,
   EXHIBITION_TICKETS,
   exhibitionSuccessPath,
+  isExhibitionWebViewHome,
 } from '../../lib/exhibitionPaths'
 import meeTicketLogo from '../../assets/brands/meeticket.png'
 import { getEntryUserId, resolveEntryUserId } from '../../lib/userContext'
@@ -133,6 +134,9 @@ export function ExhibitionPage() {
   const userId = resolveEntryUserId(user?.userId)
   const [entry] = useState(entryLoginFromSearch)
   const mobileLocked = entry.loggedIn
+  const webViewHome =
+    typeof window !== 'undefined' &&
+    isExhibitionWebViewHome(window.location.pathname, window.location.search)
   const [mobile, setMobile] = useState(() => (mobileLocked ? entry.mobile : ''))
   const [tickets, setTickets] = useState(1)
   const [busy, setBusy] = useState(false)
@@ -350,7 +354,7 @@ export function ExhibitionPage() {
   return (
     <div className="ex">
       <header className="ex__header">
-        {mobileLocked ? (
+        {mobileLocked || webViewHome ? (
           <button
             type="button"
             className="ex__back"

@@ -13,6 +13,18 @@ export function isExhibitionPath(pathname = '') {
   return path === EXHIBITION_ROOT || path.startsWith(`${EXHIBITION_ROOT}/`)
 }
 
+/**
+ * WebView exhibition home: `/exhibition/?user_id=…` (trailing slash optional).
+ * Back on this entry URL always exits through `/gotohome`.
+ */
+export function isExhibitionWebViewHome(pathname = '', search = '') {
+  const path = String(pathname || '').replace(/\/+$/, '') || '/'
+  if (path !== EXHIBITION_ROOT) return false
+  const raw = String(search || '')
+  const params = new URLSearchParams(raw.startsWith('?') ? raw.slice(1) : raw)
+  return Boolean(String(params.get('user_id') || params.get('userId') || '').trim())
+}
+
 export function isExhibitionPaymentPath(pathname = '') {
   const path = String(pathname || '')
   return path === EXHIBITION_PAYMENT || path.startsWith(`${EXHIBITION_PAYMENT}/`)
